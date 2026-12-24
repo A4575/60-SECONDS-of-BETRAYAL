@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#070A12">
+  <meta name="description" content="60 SECONDS TO BETRAYAL — Cyber-Noir Time-Loop Stealth Heist & Psychological Mind-Games PWA">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="60s Betrayal">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <title>60 SECONDS TO BETRAYAL</title>
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- 16:9 Virtual Game Stage -->
+    <main id="stage-wrap" class="stage-wrap">
+      <canvas id="game-canvas" width="1280" height="720" aria-label="60 Seconds to Betrayal Game Arena"></canvas>
+
+      <!-- PWA Install Button (Title Screen only, shown when beforeinstallprompt fires) -->
+      <button id="pwa-install-btn" class="pwa-install-btn hidden" type="button">
+        <span class="pwa-dot" aria-hidden="true"></span>
+        <span>INSTALL APP TO DEVICE</span>
+      </button>
+
+      <!-- Dismissible iOS Safari Add-to-Home-Screen Pill (Title Screen only) -->
+      <div id="ios-install-pill" class="ios-install-pill hidden" role="status">
+        <span class="ios-pill-text">INSTALL ON iOS: Tap Share &rarr; Add to Home Screen</span>
+        <button id="ios-pill-close" class="ios-pill-close" type="button" aria-label="Dismiss install hint">&times;</button>
+      </div>
+    </main>
+
+    <!-- Multi-Touch Mobile Cyber-Deck (Portrait: dedicated lower deck; Landscape: semi-transparent bottom corners) -->
+    <section id="touch-deck" class="touch-deck hidden" aria-label="On-Screen Touch Gamepad">
+      <div class="deck-header">
+        <span class="deck-tag">CHRONO DECK // MULTI-TOUCH</span>
+        <span id="deck-status" class="deck-status">STANDBY</span>
+        <button id="deck-pause-btn" class="deck-pause-btn" type="button" aria-label="Pause Game">|| PAUSE</button>
+      </div>
+
+      <div class="deck-controls">
+        <!-- Left Glowing Virtual Joystick -->
+        <div id="joy-zone" class="joy-zone" aria-label="Virtual Movement Joystick">
+          <div id="joy-base" class="joy-base">
+            <span class="joy-tick tick-n" aria-hidden="true"></span>
+            <span class="joy-tick tick-s" aria-hidden="true"></span>
+            <span class="joy-tick tick-w" aria-hidden="true"></span>
+            <span class="joy-tick tick-e" aria-hidden="true"></span>
+            <span class="joy-label">MOVE</span>
+            <div id="joy-puck" class="joy-puck"></div>
+          </div>
+        </div>
+
+        <!-- Right 2x2 Circular Neon Action Pad -->
+        <div class="action-pad" aria-label="Action Buttons">
+          <button id="btn-rewind" class="pad-btn btn-rewind" type="button">
+            <span class="pad-title">REWIND</span>
+            <span id="btn-rewind-sub" class="pad-sub">CLONE</span>
+          </button>
+
+          <button id="btn-decoy" class="pad-btn btn-decoy" type="button">
+            <span class="pad-title">DECOY</span>
+            <span id="btn-decoy-sub" class="pad-sub">PING</span>
+          </button>
+
+          <button id="btn-sprint" class="pad-btn btn-sprint" type="button">
+            <span class="pad-title">SPRINT</span>
+            <span class="pad-sub">HOLD</span>
+          </button>
+
+          <button id="btn-use" class="pad-btn btn-use" type="button">
+            <span id="btn-use-title" class="pad-title">USE</span>
+            <span id="btn-use-sub" class="pad-sub">HACK</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

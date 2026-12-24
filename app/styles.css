@@ -1,0 +1,453 @@
+/* 60 SECONDS TO BETRAYAL — Production Mobile + PC PWA Styles */
+/* Full 100dvh viewport lock, safe-area-inset support, zero-overlap Portrait Cyber-Deck & Landscape overlay */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: #070A12;
+  color: #F1F5F9;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 25%, #0F172A 0%, #070A12 72%);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* =========================================================================
+   GAME CANVAS STAGE (16:9 RESOLUTION-INDEPENDENT)
+   ========================================================================= */
+.stage-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: min(100vw, calc(100dvh * 16 / 9));
+  max-height: min(100dvh, calc(100vw * 9 / 16));
+  aspect-ratio: 16 / 9;
+  background: #070A12;
+  box-shadow: 0 0 42px rgba(0, 245, 255, 0.12), 0 0 0 1px rgba(56, 189, 248, 0.24);
+  cursor: default;
+  touch-action: none;
+}
+
+#game-canvas.pointer-hover {
+  cursor: pointer;
+}
+
+/* =========================================================================
+   PWA INSTALL BUTTON & iOS SAFARI PILL
+   ========================================================================= */
+.pwa-install-btn {
+  position: absolute;
+  bottom: clamp(10px, 3%, 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1.5px solid #00F5FF;
+  background: rgba(9, 14, 26, 0.92);
+  color: #00F5FF;
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  box-shadow: 0 0 22px rgba(0, 245, 255, 0.35);
+  cursor: pointer;
+  z-index: 20;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.pwa-install-btn:hover,
+.pwa-install-btn:active {
+  background: #00F5FF;
+  color: #070A12;
+  transform: translateX(-50%) scale(1.03);
+}
+
+.pwa-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: 0 0 8px #10B981;
+}
+
+.ios-install-pill {
+  position: absolute;
+  bottom: clamp(8px, 2.5%, 20px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 92%;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(9, 14, 26, 0.94);
+  color: #E2E8F0;
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  z-index: 20;
+}
+
+.ios-pill-close {
+  border: none;
+  background: rgba(51, 65, 85, 0.7);
+  color: #F8FAFC;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* =========================================================================
+   MULTI-TOUCH CYBER-DECK (LANDSCAPE DEFAULT: SEMI-TRANSPARENT CORNERS)
+   ========================================================================= */
+.touch-deck {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 12px max(18px, env(safe-area-inset-right, 18px)) max(14px, env(safe-area-inset-bottom, 14px)) max(18px, env(safe-area-inset-left, 18px));
+  z-index: 15;
+}
+
+.deck-header {
+  display: none;
+}
+
+.deck-controls {
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* Left Virtual Joystick */
+.joy-zone {
+  pointer-events: auto;
+  width: 146px;
+  height: 146px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  opacity: 0.82;
+}
+
+.joy-base {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.86) 0%, rgba(7, 10, 18, 0.92) 100%);
+  border: 2px solid rgba(0, 245, 255, 0.55);
+  box-shadow: 0 0 24px rgba(0, 245, 255, 0.2), inset 0 0 18px rgba(0, 245, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.joy-tick {
+  position: absolute;
+  background: rgba(56, 189, 248, 0.45);
+  border-radius: 2px;
+}
+
+.tick-n { top: 6px; left: 50%; width: 2px; height: 9px; transform: translateX(-50%); }
+.tick-s { bottom: 6px; left: 50%; width: 2px; height: 9px; transform: translateX(-50%); }
+.tick-w { left: 6px; top: 50%; width: 9px; height: 2px; transform: translateY(-50%); }
+.tick-e { right: 6px; top: 50%; width: 9px; height: 2px; transform: translateY(-50%); }
+
+.joy-label {
+  position: absolute;
+  bottom: 18px;
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: rgba(148, 163, 184, 0.65);
+  pointer-events: none;
+}
+
+.joy-puck {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #67E8F9 0%, #00F5FF 48%, #0284C7 100%);
+  border: 2px solid #E0F2FE;
+  box-shadow: 0 0 18px rgba(0, 245, 255, 0.72);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Right 2x2 Circular Neon Action Pad */
+.action-pad {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(2, 68px);
+  grid-template-rows: repeat(2, 68px);
+  gap: 12px;
+  opacity: 0.85;
+  touch-action: none;
+}
+
+.pad-btn {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid #38BDF8;
+  background: radial-gradient(circle at 50% 35%, rgba(19, 28, 49, 0.95) 0%, rgba(7, 10, 18, 0.96) 100%);
+  color: #F8FAFC;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.pad-btn:active,
+.pad-btn.pressed {
+  transform: scale(0.92);
+}
+
+.pad-title {
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  line-height: 1.05;
+  pointer-events: none;
+}
+
+.pad-sub {
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* Rewind / Clone */
+.btn-rewind {
+  border-color: #A855F7;
+  color: #E9D5FF;
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.32), inset 0 0 10px rgba(168, 85, 247, 0.16);
+}
+.btn-rewind.pressed {
+  background: rgba(168, 85, 247, 0.35);
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.72);
+}
+
+/* Decoy / Ping */
+.btn-decoy {
+  border-color: #F97316;
+  color: #FFEDD5;
+  box-shadow: 0 0 18px rgba(249, 115, 22, 0.3), inset 0 0 10px rgba(249, 115, 22, 0.15);
+}
+.btn-decoy.cooldown {
+  border-color: rgba(249, 115, 22, 0.38);
+  color: #94A3B8;
+  box-shadow: none;
+}
+.btn-decoy.pressed {
+  background: rgba(249, 115, 22, 0.35);
+}
+
+/* Sprint / Hold */
+.btn-sprint {
+  border-color: #38BDF8;
+  color: #E0F2FE;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.3), inset 0 0 10px rgba(56, 189, 248, 0.15);
+}
+.btn-sprint.pressed {
+  border-color: #00F5FF;
+  background: rgba(0, 245, 255, 0.34);
+  box-shadow: 0 0 26px rgba(0, 245, 255, 0.7);
+}
+
+/* Use / Hack / Disarm / Comms */
+.btn-use {
+  border-color: rgba(148, 163, 184, 0.6);
+  color: #CBD5E1;
+  box-shadow: 0 0 12px rgba(148, 163, 184, 0.18);
+}
+.btn-use.interact-ready {
+  border-color: #10B981;
+  background: radial-gradient(circle at 50% 35%, rgba(16, 185, 129, 0.38) 0%, rgba(6, 78, 59, 0.86) 100%);
+  color: #ECFDF5;
+  box-shadow: 0 0 26px rgba(16, 185, 129, 0.72), inset 0 0 14px rgba(52, 211, 153, 0.35);
+}
+.btn-use.pressed {
+  background: rgba(16, 185, 129, 0.55);
+}
+
+/* =========================================================================
+   PORTRAIT MODE WITH TOUCH DECK ENABLED:
+   Pin 16:9 Arena cleanly at the TOP, dedicated Cyber-Deck cleanly BELOW
+   (ZERO OVERLAP — thumbs never cover the vault!)
+   ========================================================================= */
+@media (max-aspect-ratio: 1/1) {
+  .app-shell.touch-on {
+    justify-content: flex-start;
+    align-items: stretch;
+  }
+
+  .app-shell.touch-on .stage-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    max-height: 48dvh;
+    background: #050810;
+    border-bottom: 1.5px solid rgba(56, 189, 248, 0.32);
+  }
+
+  .app-shell.touch-on #game-canvas {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    box-shadow: none;
+  }
+
+  .app-shell.touch-on .touch-deck {
+    position: relative;
+    inset: auto;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    pointer-events: auto;
+    justify-content: space-between;
+    background:
+      linear-gradient(180deg, rgba(14, 21, 38, 0.98) 0%, rgba(7, 10, 18, 1) 100%);
+    padding: 12px 16px max(18px, env(safe-area-inset-bottom, 18px)) 16px;
+  }
+
+  .app-shell.touch-on .deck-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+  }
+
+  .deck-tag {
+    font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #38BDF8;
+  }
+
+  .deck-status {
+    font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+    font-size: 10px;
+    font-weight: 800;
+    color: #10B981;
+  }
+
+  .deck-pause-btn {
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    background: rgba(30, 41, 59, 0.85);
+    color: #F8FAFC;
+    font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .app-shell.touch-on .deck-controls {
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-around;
+    padding: 8px 4px;
+  }
+
+  .app-shell.touch-on .joy-zone {
+    opacity: 1;
+    width: 156px;
+    height: 156px;
+  }
+
+  .app-shell.touch-on .joy-base {
+    width: 142px;
+    height: 142px;
+  }
+
+  .app-shell.touch-on .action-pad {
+    opacity: 1;
+    grid-template-columns: repeat(2, 74px);
+    grid-template-rows: repeat(2, 74px);
+    gap: 14px;
+  }
+
+  .app-shell.touch-on .pad-btn {
+    width: 74px;
+    height: 74px;
+  }
+}

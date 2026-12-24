@@ -1,0 +1,26 @@
+{
+  "name": "60 SECONDS TO BETRAYAL",
+  "short_name": "60s Betrayal",
+  "description": "Cyber-Noir Time-Loop Stealth Heist & Psychological Mind-Games PWA",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070A12",
+  "theme_color": "#070A12",
+  "categories": ["games", "strategy"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
