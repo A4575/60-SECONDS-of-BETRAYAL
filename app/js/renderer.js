@@ -67,6 +67,18 @@ export class GameRenderer {
     this.tex = textures;
     this.buttons = []; // Interactive virtual-coord hitboxes rebuilt each frame
     this.hoverId = null;
+    this.portraitMode = false;
+    this.viewW = CANVAS_W;
+    this.viewH = CANVAS_H;
+    this.camX = 0;
+    this.camY = 0;
+    this._btnXform = { sx: 1, sy: 1, tx: 0, ty: 0 };
+  }
+
+  setViewport(portraitMode, w, h) {
+    this.portraitMode = Boolean(portraitMode);
+    this.viewW = w;
+    this.viewH = h;
   }
 
   setHoverPoint(vx, vy) {
@@ -92,7 +104,15 @@ export class GameRenderer {
   }
 
   _registerBtn(id, x, y, w, h, data = {}) {
-    this.buttons.push({ id, x, y, w, h, data });
+    const xf = this._btnXform;
+    this.buttons.push({
+      id,
+      x: x * xf.sx + xf.tx,
+      y: y * xf.sy + xf.ty,
+      w: w * xf.sx,
+      h: h * xf.sy,
+      data,
+    });
     return this.hoverId === id;
   }
 
@@ -113,6 +133,12 @@ export class GameRenderer {
   render(engine, touchActive) {
     const ctx = this.ctx;
     this.buttons = [];
+    this._btnXform = { sx: 1, sy: 1, tx: 0, ty: 0 };
+
+    if (this.portraitMode) {
+      this._renderPortrait(engine, touchActive);
+      return;
+    }
 
     // Luminous Cyber-Indigo glow backdrop (1 blit/frame)
     ctx.drawImage(this.tex.backdropGlow, 0, 0);
@@ -187,6 +213,14 @@ export class GameRenderer {
     ctx.strokeRect(GRID_X - 2, GRID_Y - 2, ARENA_W + 4, ARENA_H + 4);
 
     ctx.translate(GRID_X, GRID_Y);
+    this._renderArenaWorld(engine);
+    ctx.restore();
+  }
+
+  _renderArenaWorld(engine) {
+    const floor = engine.floor;
+    if (!floor) return;
+    const ctx = this.ctx;
 
     // 1. Pre-baked luminous floor tiles, ambient zone spotlights, stencils & 2.5D walls (1 blit/frame!)
     ctx.drawImage(this.tex.getBakedFloor(floor), 0, 0);
@@ -266,8 +300,6 @@ export class GameRenderer {
       ctx.fillText(ft.text, ft.x, ft.y + 2);
       ctx.restore();
     }
-
-    ctx.restore();
   }
 
   _renderCircuitWires(engine) {
@@ -372,7 +404,7 @@ export class GameRenderer {
       ctx.fillStyle = active ? '#ECFDF5' : '#FFC8D4';
       ctx.font = `800 10px ${FONT_MONO}`;
       ctx.textAlign = 'center';
-      ctx.fillText(`${p.label}->${p.controls[0]}`, 0, 4);
+      ctx.fillText(`${engine.formatStepKey(p.stepKey)}->${p.controls[0]}`, 0, 4);
       ctx.restore();
     }
   }
@@ -414,7 +446,8 @@ export class GameRenderer {
       ctx.font = `700 9px ${FONT_MONO}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = col;
-      ctx.fillText(c.label, 0, -18);
+      const commsName = c.npc === 'STANDOFF' ? 'COMMS' : c.npc;
+      ctx.fillText(`${engine.formatStepKey(c.stepKey)}: ${commsName}`, 0, -18);
       ctx.restore();
     }
   }
@@ -455,7 +488,8 @@ export class GameRenderer {
       ctx.font = `800 9.5px ${FONT_MONO}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = t.hacked ? '#6EE7B7' : '#BAE6FD';
-      ctx.fillText(t.hacked ? `${t.label} OK` : `${t.label}->${t.controls[0]}`, 0, 12);
+      const tKey = engine.formatStepKey(t.stepKey);
+      ctx.fillText(t.hacked ? `${tKey} OK` : `${tKey}->${t.controls[0]}`, 0, 12);
       ctx.restore();
     }
   }
@@ -631,7 +665,7 @@ export class GameRenderer {
         ctx.font = `800 8px ${FONT_MONO}`;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#FDA4AF';
-        ctx.fillText('TRIPWIRE', 0, -16);
+        ctx.fillText(`[${engine.formatStepKey('D')}] TRAP`, 0, -16);
       } else {
         // Safely disarmed emitter
         ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
@@ -905,22 +939,27 @@ export class GameRenderer {
     }
 
     // Contextual interactable prompt right above target
+    // On Mobile: "PRESS [A]".."[D]"; on Laptop/PC: "PRESS [1]".."[4]"!
     if (p.interactTarget && engine.state === STATES.PLAYING) {
       const it = p.interactTarget;
-      const prompt = it.type === 'COMMS' ? `[E] OPEN ${it.label}` : `[HOLD E] ${it.actionText} ${it.label}`;
+      const dispKey = engine.formatStepKey(it.stepKey);
+      const prompt =
+        it.type === 'PLATE' && it.ref.pressed
+          ? `[${dispKey}] OPEN!`
+          : `PRESS [${dispKey}]`;
       ctx.save();
-      ctx.font = `700 11px ${FONT_MONO}`;
+      ctx.font = `800 12px ${FONT_MONO}`;
       ctx.textAlign = 'center';
-      const w = ctx.measureText(prompt).width + 16;
+      const w = ctx.measureText(prompt).width + 18;
       const bx = it.ref.x;
       const by = it.ref.y - 34;
-      ctx.fillStyle = 'rgba(7, 10, 18, 0.9)';
-      ctx.strokeStyle = COLORS.EXTRACTION;
-      ctx.lineWidth = 1.5;
-      roundRectPath(ctx, bx - w / 2, by - 11, w, 20, 5);
+      ctx.fillStyle = 'rgba(7, 12, 26, 0.94)';
+      ctx.strokeStyle = '#00F5FF';
+      ctx.lineWidth = 1.8;
+      roundRectPath(ctx, bx - w / 2, by - 12, w, 22, 6);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#6EE7B7';
+      ctx.fillStyle = '#67E8F9';
       ctx.fillText(prompt, bx, by + 3);
       ctx.restore();
     }
@@ -1146,7 +1185,7 @@ export class GameRenderer {
     ctx.fillText(floorTag, x + 16, y + 24);
 
     // Clone badges
-    let cx = x + 315;
+    let cx = x + 266;
     for (let i = 0; i < MAX_LOOPS - 1; i++) {
       const st = CLONE_STYLES[i];
       const clone = engine.activeClones[i];
@@ -1155,7 +1194,7 @@ export class GameRenderer {
       ctx.fillStyle = alive ? `rgba(${st.rgb}, 0.22)` : 'rgba(15, 23, 42, 0.7)';
       ctx.strokeStyle = alive ? st.color : '#334155';
       ctx.lineWidth = 1.2;
-      roundRectPath(ctx, cx, y + 9, 76, 22, 5);
+      roundRectPath(ctx, cx, y + 9, 68, 22, 5);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
@@ -1168,18 +1207,18 @@ export class GameRenderer {
           : clone.syncEnded
             ? `#${i + 1} END`
             : `#${i + 1} SYNC`;
-      ctx.fillText(label, cx + 38, y + 24);
-      cx += 84;
+      ctx.fillText(label, cx + 34, y + 24);
+      cx += 74;
     }
 
     // Right: Controls hint or Decoy cooldown
     ctx.textAlign = 'right';
-    ctx.font = `700 11px ${FONT_MONO}`;
-    const cd = engine.player.decoyCooldown > 0 ? `${(engine.player.decoyCooldown / 60).toFixed(1)}s` : 'READY';
+    ctx.font = `700 10.5px ${FONT_MONO}`;
+    const cd = engine.player.decoyCooldown > 0 ? `${(engine.player.decoyCooldown / 60).toFixed(1)}s` : 'OK';
     ctx.fillStyle = COLORS.TEXT_MUTED;
     const hint = touchActive
       ? `DECOY: ${cd}  |  USE TOUCH DECK BELOW  |  TAP || FOR SETTINGS`
-      : `[WASD] MOVE  [SHIFT] SPRINT  [E] USE/HACK  [Q] DECOY (${cd})  [R] REWIND  [P] PAUSE`;
+      : `[WASD] MOVE  [1-4/E] STEP  [SHIFT] SPRINT  [Q] DECOY:${cd}  [R] REWIND  [P] PAUSE`;
     ctx.fillText(hint, x + w - 16, y + 24);
     ctx.restore();
   }
@@ -1387,8 +1426,11 @@ export class GameRenderer {
 
     ctx.font = `700 11.5px ${FONT_MONO}`;
     ctx.fillStyle = '#7DD3FC';
+    const k1 = engine.formatStepKey('A');
+    const k2 = engine.formatStepKey('B');
+    const k3 = engine.formatStepKey('C');
     ctx.fillText(
-      'HOW TO PLAY:  1. STAND ON PLATE P1   ->   2. PRESS [R] SO CLONE HOLDS IT   ->   3. HACK TERMINAL   ->   4. GRAB GOLD CORE & EXTRACT!',
+      `HOW TO PLAY:  1. WALK TO [${k1}] & PRESS ${k1} -> OPENS DOOR   •   2. CLONES AUTO-ACTIVATE BLOCKS   •   3. PRESS [${k2}]/[${k3}] & GRAB GOLD CORE!`,
       CANVAS_W / 2,
       628
     );
@@ -1420,8 +1462,9 @@ export class GameRenderer {
     if (p.hasVaultCore) {
       const d2 = floor.doors.find((d) => d.id === 'D2');
       if (engine.floorIndex === 1 && d2 && !d2.open && t1 && !t1.hacked) {
+        const tk = engine.formatStepKey(t1.stepKey);
         target = { x: t1.x, y: t1.y };
-        label = 'NEXT: HACK T1 (EXIT D2)';
+        label = `GO TO [${tk}] & PRESS ${tk}`;
         col = '#38BDF8';
       } else {
         target = { x: ex.x, y: ex.y };
@@ -1429,14 +1472,10 @@ export class GameRenderer {
         col = '#10B981';
       }
     } else if (d1 && !d1.open && p.x < d1.x && p1) {
+      const pk = engine.formatStepKey(p1.stepKey);
       target = { x: p1.x, y: p1.y };
-      if (p1.pressed && p1.pressedBy === 'PLAYER') {
-        label = 'PRESS [R] REWIND NOW!';
-        col = '#A855F7';
-      } else {
-        label = 'STEP 1: STAND ON P1';
-        col = '#00F5FF';
-      }
+      label = `STEP [${pk}]: PRESS ${pk}`;
+      col = '#00F5FF';
     } else if (d1 && d1.open && p.x < d1.x) {
       target = { x: d1.x + 28, y: d1.y };
       label = 'GO THROUGH OPEN D1!';
@@ -1446,19 +1485,22 @@ export class GameRenderer {
         const p2 = floor.plates.find((pl) => pl.id === 'P2');
         const l2 = floor.lasers.find((l) => l.id === 'L2');
         if (l2 && l2.active && p2) {
+          const pk2 = engine.formatStepKey(p2.stepKey);
           target = { x: p2.x, y: p2.y };
-          label = p2.pressed ? 'PRESS [R] ON P2!' : 'HOLD P2 (DROPS L2)';
-          col = p2.pressed ? '#A855F7' : '#00F5FF';
+          label = `STEP [${pk2}]: PRESS ${pk2}`;
+          col = '#00F5FF';
         } else if (t1 && !t1.hacked) {
+          const tk = engine.formatStepKey(t1.stepKey);
           target = { x: t1.x, y: t1.y };
-          label = 'HACK T1 (DROPS L1)';
+          label = `STEP [${tk}]: PRESS ${tk}`;
           col = '#38BDF8';
         }
       } else {
         const tLaser = floor.terminals.find((t) => t.controls.includes('L1') && !t.hacked);
         if (tLaser) {
+          const tk = engine.formatStepKey(tLaser.stepKey);
           target = { x: tLaser.x, y: tLaser.y };
-          label = `HACK ${tLaser.label} (DROPS L1)`;
+          label = `STEP [${tk}]: PRESS ${tk}`;
           col = '#38BDF8';
         }
       }
@@ -2165,6 +2207,662 @@ export class GameRenderer {
 
     const hFloors = this._registerBtn('FAIL_FLOORS', CANVAS_W / 2 + 12, by, bw, bh);
     this._drawCyberButton(CANVAS_W / 2 + 12, by, bw, bh, 'FLOOR SELECT', '#A855F7', hFloors, false);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // MOBILE PORTRAIT LAYOUT (680 x VH — BIG, CRISP, ZERO-DISTORTION VIEW)
+  // =========================================================================
+  _renderPortrait(engine, touchActive) {
+    const ctx = this.ctx;
+    const vw = this.viewW;
+    const vh = this.viewH;
+
+    // Luminous backdrop filling portrait stage cleanly
+    ctx.drawImage(this.tex.backdropGlow, 0, 0, vw, vh);
+
+    if (engine.state === STATES.TITLE) {
+      this._renderPortraitTitle(engine, vw, vh);
+      ctx.drawImage(this.tex.vignette, 0, 0, vw, vh);
+      return;
+    }
+
+    if (engine.state === STATES.FLOOR_SELECT) {
+      this._renderPortraitFloorSelect(engine, vw, vh);
+      ctx.drawImage(this.tex.vignette, 0, 0, vw, vh);
+      return;
+    }
+
+    // Live Zoomed Arena + Portrait Top HUD + Bottom Strip
+    ctx.save();
+    if (engine.screenShake > 0 && !engine.save.data.settings.reducedMotion) {
+      ctx.translate((Math.random() - 0.5) * engine.screenShake, (Math.random() - 0.5) * engine.screenShake);
+    }
+    this._renderPortraitArena(engine, vw, vh);
+    this._renderPortraitTopHud(engine, vw);
+    this._renderPortraitBottomStrip(engine, vw, vh);
+    this._renderPortraitBanner(engine, vw);
+    ctx.restore();
+
+    ctx.drawImage(this.tex.vignette, 0, 0, vw, vh);
+
+    // Modals tailored to full readable portrait width
+    if (engine.state === STATES.BRIEFING || engine.state === STATES.DIALOGUE) {
+      this._renderPortraitDialogue(engine, vw, vh);
+    } else if (engine.state === STATES.PAUSED) {
+      this._renderScaledOverlay(vw, vh, 640, 540, () => this._renderPauseOverlay(engine));
+    } else if (engine.state === STATES.FAILED) {
+      this._renderScaledOverlay(vw, vh, 620, 310, () => this._renderFailedScreen(engine));
+    } else if (engine.state === STATES.REWINDING) {
+      this._renderScaledOverlay(vw, vh, 600, 180, () => this._renderVhsRewindOverlay(engine));
+    } else if (engine.state === STATES.VICTORY) {
+      this._renderPortraitVictory(engine, vw, vh);
+    }
+  }
+
+  _renderScaledOverlay(vw, vh, boxW, boxH, drawFn) {
+    const ctx = this.ctx;
+    const s = Math.min((vw - 24) / boxW, (vh - 24) / boxH);
+    const tx = vw / 2 - (CANVAS_W / 2) * s;
+    const ty = vh / 2 - (CANVAS_H / 2) * s;
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 7, 15, 0.72)';
+    ctx.fillRect(0, 0, vw, vh);
+    ctx.translate(tx, ty);
+    ctx.scale(s, s);
+    this._btnXform = { sx: s, sy: s, tx, ty };
+    drawFn();
+    this._btnXform = { sx: 1, sy: 1, tx: 0, ty: 0 };
+    ctx.restore();
+  }
+
+  _renderPortraitArena(engine, vw, vh) {
+    const floor = engine.floor;
+    if (!floor) return;
+    const ctx = this.ctx;
+
+    const ax = 8;
+    const ay = 98;
+    const aw = vw - 16;
+    const ah = Math.max(260, vh - ay - 44);
+
+    // Zoom so the FULL 12-row vault height fills the tall portrait arena cleanly (~1.2x-1.5x larger!)
+    const zoom = Math.max(1.02, Math.min(1.52, ah / ARENA_H));
+    const visWorldW = aw / zoom;
+    const visWorldH = ah / zoom;
+
+    const maxCamX = Math.max(0, ARENA_W - visWorldW);
+    const maxCamY = Math.max(0, ARENA_H - visWorldH);
+    const targetX = Math.max(0, Math.min(maxCamX, engine.player.x - visWorldW * 0.5));
+    const targetY = maxCamY > 0 ? Math.max(0, Math.min(maxCamY, engine.player.y - visWorldH * 0.5)) : -(visWorldH - ARENA_H) * 0.5;
+
+    if (engine.tick <= 2) {
+      this.camX = targetX;
+      this.camY = targetY;
+    } else {
+      this.camX += (targetX - this.camX) * 0.16;
+      this.camY += (targetY - this.camY) * 0.16;
+    }
+
+    ctx.save();
+    ctx.fillStyle = '#091224';
+    ctx.fillRect(ax, ay, aw, ah);
+    ctx.beginPath();
+    ctx.rect(ax, ay, aw, ah);
+    ctx.clip();
+
+    ctx.translate(ax, ay);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-this.camX, -this.camY);
+    this._renderArenaWorld(engine);
+    ctx.restore();
+
+    // Crisp glowing arena bezel
+    ctx.save();
+    ctx.strokeStyle = 'rgba(64, 224, 255, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(ax, ay, aw, ah);
+    ctx.restore();
+  }
+
+  _renderPortraitTopHud(engine, vw) {
+    const ctx = this.ctx;
+    const x = 8;
+    const y = 8;
+    const w = vw - 16;
+    const h = 84;
+
+    ctx.save();
+    ctx.fillStyle = COLORS.HUD_BG;
+    ctx.strokeStyle = COLORS.HUD_BORDER;
+    ctx.lineWidth = 1.5;
+    roundRectPath(ctx, x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Row 1 Left: 5 Chrono Loop Orbs
+    ctx.textAlign = 'left';
+    ctx.font = `800 11px ${FONT_MONO}`;
+    ctx.fillStyle = COLORS.TEXT_MUTED;
+    ctx.fillText(`LOOP ${engine.loopNumber}/${MAX_LOOPS}`, x + 14, y + 18);
+
+    const remOrbs = MAX_LOOPS - engine.loopNumber + 1;
+    for (let i = 0; i < MAX_LOOPS; i++) {
+      const ox = x + 22 + i * 26;
+      const oy = y + 36;
+      const isLive = i < remOrbs;
+      const isCur = i === remOrbs - 1;
+      const col = isCur ? (remOrbs === 1 ? '#FF2E63' : '#00F5FF') : isLive ? '#A855F7' : '#1E293B';
+      ctx.beginPath();
+      ctx.arc(ox, oy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = isLive ? col : '#0F172A';
+      ctx.fill();
+      ctx.strokeStyle = isLive ? '#FFFFFF' : '#334155';
+      ctx.lineWidth = isCur ? 2 : 1.1;
+      ctx.stroke();
+    }
+
+    // Row 1 Center: BIG 60.00 Timer
+    const remSec = engine.getRemainingSeconds();
+    ctx.textAlign = 'center';
+    ctx.font = `900 34px ${FONT_MONO}`;
+    ctx.fillStyle = remSec <= 10 ? COLORS.ALERT : '#00F5FF';
+    ctx.fillText(remSec.toFixed(2).padStart(5, '0'), vw / 2, y + 38);
+
+    // Row 1 Right: Trust Pill + Pause Button
+    const pauseW = 46;
+    const pauseH = 40;
+    const pauseX = x + w - pauseW - 10;
+    const pauseY = y + 8;
+    const pHov = this._registerBtn('HUD_PAUSE', pauseX, pauseY, pauseW, pauseH);
+    ctx.fillStyle = pHov ? 'rgba(56, 189, 248, 0.28)' : 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeStyle = pHov ? '#00F5FF' : 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = 1.5;
+    roundRectPath(ctx, pauseX, pauseY, pauseW, pauseH, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(pauseX + 16, pauseY + 12, 5, 16);
+    ctx.fillRect(pauseX + 25, pauseY + 12, 5, 16);
+
+    // Compact Deja Vu bar left of Pause
+    const dv = Math.round(engine.dejaVu);
+    const dvCol = dv >= DEJA_VU_IGNORE_DECOY_THRESHOLD ? COLORS.ALERT : dv >= DEJA_VU_GLANCE_THRESHOLD ? COLORS.SUSPICION : '#A855F7';
+    const dvW = 136;
+    const dvX = pauseX - dvW - 12;
+    ctx.textAlign = 'left';
+    ctx.font = `800 10.5px ${FONT_MONO}`;
+    ctx.fillStyle = dvCol;
+    ctx.fillText(`DEJA VU ${dv}%`, dvX, y + 20);
+    ctx.fillStyle = '#0F172A';
+    roundRectPath(ctx, dvX, y + 26, dvW, 10, 4);
+    ctx.fill();
+    if (dv > 0) {
+      ctx.fillStyle = dvCol;
+      roundRectPath(ctx, dvX, y + 26, Math.max(6, (dvW * dv) / 100), 10, 4);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1;
+    roundRectPath(ctx, dvX, y + 26, dvW, 10, 4);
+    ctx.stroke();
+
+    // Row 2: Objective + Trust Pill
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.strokeStyle = engine.trustPillColor;
+    ctx.lineWidth = 1.2;
+    roundRectPath(ctx, x + w - 166, y + 54, 156, 22, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = `800 10.5px ${FONT_MONO}`;
+    ctx.fillStyle = engine.trustPillColor;
+    ctx.fillText(engine.trustPillLabel, x + w - 88, y + 69);
+
+    ctx.textAlign = 'left';
+    ctx.font = `800 12px ${FONT_MONO}`;
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillText(engine.getCurrentObjective(), x + 14, y + 69);
+    ctx.restore();
+  }
+
+  _renderPortraitBottomStrip(engine, vw, vh) {
+    const ctx = this.ctx;
+    const x = 8;
+    const y = vh - 38;
+    const w = vw - 16;
+    const h = 32;
+
+    ctx.save();
+    ctx.fillStyle = COLORS.HUD_BG;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+    ctx.lineWidth = 1.2;
+    roundRectPath(ctx, x, y, w, h, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.font = `800 11.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillText(`${engine.floor.code} // ${engine.floor.name}`, x + 12, y + 20);
+
+    let cx = x + w - 306;
+    for (let i = 0; i < MAX_LOOPS - 1; i++) {
+      const st = CLONE_STYLES[i];
+      const clone = engine.activeClones[i];
+      const alive = Boolean(clone && clone.active && !clone.shattered);
+      ctx.fillStyle = alive ? `rgba(${st.rgb}, 0.22)` : 'rgba(15, 23, 42, 0.75)';
+      ctx.strokeStyle = alive ? st.color : '#334155';
+      ctx.lineWidth = 1.2;
+      roundRectPath(ctx, cx, y + 5, 68, 22, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.font = `800 10px ${FONT_MONO}`;
+      ctx.fillStyle = alive ? st.color : '#64748B';
+      const lbl = !clone ? `SLOT #${i + 1}` : clone.shattered ? `#${i + 1} LOST` : clone.syncEnded ? `#${i + 1} END` : `#${i + 1} SYNC`;
+      ctx.fillText(lbl, cx + 34, y + 20);
+      cx += 74;
+    }
+    ctx.restore();
+  }
+
+  _renderPortraitBanner(engine, vw) {
+    if (engine.bannerTicks <= 0 || !engine.bannerText) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, engine.bannerTicks / 24);
+    ctx.font = `800 12px ${FONT_MONO}`;
+    const w = Math.min(vw - 32, ctx.measureText(engine.bannerText).width + 28);
+    const bx = vw / 2 - w / 2;
+    const by = 106;
+    ctx.fillStyle = 'rgba(7, 12, 24, 0.94)';
+    ctx.strokeStyle = engine.bannerColor;
+    ctx.lineWidth = 1.8;
+    roundRectPath(ctx, bx, by, w, 30, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = engine.bannerColor;
+    ctx.fillText(engine.bannerText, vw / 2, by + 19);
+    ctx.restore();
+  }
+
+  _renderPortraitTitle(engine, vw, vh) {
+    const ctx = this.ctx;
+    const t = engine.uiTick * 0.02;
+    ctx.save();
+    for (let r = 0; r < Math.ceil(vh / TILE_SIZE); r++) {
+      for (let c = 0; c < Math.ceil(vw / TILE_SIZE); c++) {
+        ctx.drawImage(this.tex.floors[(c + r) & 3], c * TILE_SIZE, r * TILE_SIZE);
+      }
+    }
+    ctx.fillStyle = 'rgba(11, 20, 41, 0.54)';
+    ctx.fillRect(0, 0, vw, vh);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.72;
+    ctx.drawImage(this.tex.backdropGlow, 0, 0, vw, vh);
+    ctx.restore();
+
+    this._drawBloom('cyan', vw / 2, 165, 190, 0.30);
+
+    ctx.textAlign = 'center';
+    ctx.font = `800 13px ${FONT_MONO}`;
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillText('CYBER-NOIR TIME-LOOP STEALTH HEIST', vw / 2, 62);
+
+    ctx.font = `900 66px ${FONT_DISPLAY}`;
+    ctx.fillStyle = '#00F5FF';
+    ctx.fillText('60 SECONDS', vw / 2, 146);
+    ctx.font = `900 52px ${FONT_DISPLAY}`;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText('TO BETRAYAL', vw / 2, 204);
+
+    ctx.font = `700 13px ${FONT_MONO}`;
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillText('REWIND TIME • SYNC 4 GHOST CLONES • OUTPLAY AI', vw / 2, 244);
+
+    // 3 Holographic Portraits
+    const trio = [
+      { key: 'VEX', label: 'VEX // BROKER', col: '#F97316', x: vw / 2 - 190 },
+      { key: 'CHRONO', label: 'CHRONO', col: '#00F5FF', x: vw / 2 },
+      { key: 'MIRA', label: 'MIRA // INSIDER', col: '#EC4899', x: vw / 2 + 190 },
+    ];
+    for (const item of trio) {
+      const fy = Math.sin(t * 2 + item.x * 0.01) * 3;
+      ctx.drawImage(this.tex.portraits[item.key], item.x - 42, 276 + fy);
+      ctx.font = `800 12px ${FONT_MONO}`;
+      ctx.fillStyle = item.col;
+      ctx.fillText(item.label, item.x, 382 + fy);
+    }
+
+    // Large Thumb-Friendly Full-Width Buttons
+    const bw = vw - 88;
+    const bx = 44;
+    const by0 = Math.min(vh - 300, 424);
+    this._drawCyberButton(bx, by0, bw, 62, 'START HEIST (FLOOR 01)', '#00F5FF', this._registerBtn('TITLE_START', bx, by0, bw, 62), true);
+    this._drawCyberButton(bx, by0 + 78, bw, 56, 'SELECT FLOOR (01 - 03)', '#A855F7', this._registerBtn('TITLE_FLOORS', bx, by0 + 78, bw, 56), false);
+    this._drawCyberButton(bx, by0 + 148, bw, 50, 'AUDIO & TOUCH SETTINGS', '#38BDF8', this._registerBtn('TITLE_SETTINGS', bx, by0 + 148, bw, 50), false);
+
+    const prog = engine.save.data.progress;
+    ctx.font = `700 12.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillText(`ENDINGS: ${prog.endingsUnlocked.length}/4  •  CLEARED: ${prog.totalHeistsWon}  •  REWINDS: ${prog.totalRewinds}`, vw / 2, by0 + 230);
+
+    ctx.font = `700 12px ${FONT_MONO}`;
+    ctx.fillStyle = '#7DD3FC';
+    ctx.fillText('WALK TO [A] -> PRESS A -> CLONES AUTO-OPEN -> EXTRACT!', vw / 2, by0 + 258);
+    ctx.restore();
+  }
+
+  _renderPortraitFloorSelect(engine, vw, vh) {
+    const ctx = this.ctx;
+    const floors = getFloorSummaries();
+    const prog = engine.save.data.progress;
+    const accents = ['#F97316', '#EC4899', '#00F5FF'];
+    const portraits = ['VEX', 'MIRA', 'CHRONO'];
+    const subs = [
+      'Plate P1 -> D1. Hack T1 -> Laser L1. Outplay VEX.',
+      'T1 -> Exit D2, T2 -> L1. Honor or betray MIRA.',
+      'Dual-lock Exit D3, 3 Guards & live Comms Standoff.',
+    ];
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = `800 13px ${FONT_MONO}`;
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillText('3 HANDCRAFTED HEIST FLOORS', vw / 2, 42);
+    ctx.font = `900 36px ${FONT_DISPLAY}`;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText('SELECT HEIST FLOOR', vw / 2, 84);
+
+    const cw = vw - 48;
+    const cx = 24;
+    const availH = vh - 190;
+    const ch = Math.min(182, Math.floor((availH - 28) / 3));
+    const startY = 108;
+
+    floors.forEach((f, idx) => {
+      const cy = startY + idx * (ch + 14);
+      const acc = accents[idx];
+      const hov = this._registerBtn(`FLOOR_${idx}`, cx, cy, cw, ch, { floorIndex: idx });
+
+      ctx.fillStyle = hov ? 'rgba(22, 34, 62, 0.96)' : 'rgba(13, 21, 40, 0.94)';
+      ctx.strokeStyle = hov ? '#00F5FF' : acc;
+      ctx.lineWidth = hov ? 2.6 : 2;
+      roundRectPath(ctx, cx, cy, cw, ch, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.drawImage(this.tex.portraits[portraits[idx]], cx + 18, cy + (ch - 84) / 2);
+      ctx.textAlign = 'left';
+      ctx.font = `800 13px ${FONT_MONO}`;
+      ctx.fillStyle = acc;
+      ctx.fillText(`${f.code}  •  ${f.guardsCount} GUARD${f.guardsCount > 1 ? 'S' : ''}  •  PAR ${f.parTime}s`, cx + 118, cy + 34);
+      ctx.font = `900 22px ${FONT_DISPLAY}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(f.name, cx + 118, cy + 64);
+      ctx.font = `600 14px ${FONT_DISPLAY}`;
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillText(subs[idx], cx + 118, cy + 92);
+
+      const bs = prog.bestScores[idx] || 0;
+      const bt = prog.bestTimes[idx] || 0;
+      ctx.font = `800 13px ${FONT_MONO}`;
+      ctx.fillStyle = bs > 0 ? '#FFD166' : '#64748B';
+      ctx.fillText(`BEST: ${bs > 0 ? bs : '---'}  •  TIME: ${bt > 0 ? bt.toFixed(2) + 's' : '---'}`, cx + 118, cy + ch - 22);
+
+      // Right Play Pill
+      ctx.fillStyle = hov ? '#00F5FF' : acc + '2E';
+      ctx.strokeStyle = hov ? '#00F5FF' : acc;
+      roundRectPath(ctx, cx + cw - 118, cy + ch - 52, 100, 36, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.font = `800 14px ${FONT_MONO}`;
+      ctx.fillStyle = hov ? '#070A12' : '#F8FAFC';
+      ctx.fillText('PLAY >>', cx + cw - 68, cy + ch - 29);
+    });
+
+    const by = vh - 66;
+    this._drawCyberButton(vw / 2 - 140, by, 280, 48, 'BACK TO TITLE', '#94A3B8', this._registerBtn('FLOOR_BACK', vw / 2 - 140, by, 280, 48), false);
+    ctx.restore();
+  }
+
+  _renderPortraitDialogue(engine, vw, vh) {
+    const dlg = engine.activeDialogue;
+    if (!dlg) return;
+    const ctx = this.ctx;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 8, 18, 0.80)';
+    ctx.fillRect(0, 0, vw, vh);
+
+    const mx = 16;
+    const mw = vw - 32;
+    const mh = Math.min(vh - 28, 690);
+    const my = Math.max(14, (vh - mh) / 2);
+
+    ctx.fillStyle = 'rgba(11, 18, 34, 0.97)';
+    ctx.strokeStyle = dlg.accent;
+    ctx.lineWidth = 2.6;
+    roundRectPath(ctx, mx, my, mw, mh, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header
+    ctx.fillStyle = dlg.accent + '26';
+    roundRectPath(ctx, mx + 2, my + 2, mw - 4, 44, 12);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.font = `800 15px ${FONT_MONO}`;
+    ctx.fillStyle = dlg.accent;
+    ctx.fillText(dlg.header, mx + 18, my + 30);
+
+    // Portrait + Speaker + LARGE readable body text
+    const portrait = this.tex.portraits[dlg.speaker] || this.tex.portraits.CHRONO;
+    ctx.drawImage(portrait, mx + 18, my + 60);
+
+    ctx.font = `800 14px ${FONT_MONO}`;
+    ctx.fillStyle = dlg.accent;
+    ctx.fillText(dlg.speakerTitle, mx + 118, my + 78);
+
+    ctx.font = `600 17.5px ${FONT_DISPLAY}`;
+    ctx.fillStyle = '#F8FAFC';
+    const bodyLines = wrapText(ctx, dlg.body, mw - 138);
+    bodyLines.forEach((line, i) => ctx.fillText(line, mx + 118, my + 106 + i * 24));
+
+    // MINDSET CUE Callout
+    const cueY = Math.max(my + 162, my + 118 + bodyLines.length * 24);
+    ctx.font = `700 14.5px ${FONT_MONO}`;
+    const cueLines = wrapText(ctx, dlg.mindsetCue, mw - 56);
+    const cueH = Math.max(64, cueLines.length * 21 + 22);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.11)';
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+    ctx.lineWidth = 1.5;
+    roundRectPath(ctx, mx + 18, cueY, mw - 36, cueH, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FDE047';
+    cueLines.forEach((line, i) => ctx.fillText(line, mx + 30, cueY + 24 + i * 21));
+
+    // Big Easy-To-Tap Choice Cards
+    const chTop = cueY + cueH + 16;
+    const availCh = my + mh - chTop - 16;
+    const chGap = 12;
+    const chH = Math.min(92, Math.floor((availCh - chGap * (dlg.choices.length - 1)) / dlg.choices.length));
+
+    dlg.choices.forEach((ch, idx) => {
+      const cy = chTop + idx * (chH + chGap);
+      const hov = this._registerBtn(`DLG_CHOICE_${idx}`, mx + 18, cy, mw - 36, chH, { choiceIndex: idx });
+
+      ctx.fillStyle = hov ? 'rgba(30, 46, 74, 0.98)' : 'rgba(16, 26, 48, 0.94)';
+      ctx.strokeStyle = hov ? '#00F5FF' : ch.tagColor;
+      ctx.lineWidth = hov ? 2.6 : 1.8;
+      roundRectPath(ctx, mx + 18, cy, mw - 36, chH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Number badge
+      ctx.fillStyle = hov ? '#00F5FF' : ch.tagColor + '38';
+      roundRectPath(ctx, mx + 30, cy + (chH - 40) / 2, 40, 40, 8);
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.font = `900 20px ${FONT_MONO}`;
+      ctx.fillStyle = hov ? '#070A12' : '#F8FAFC';
+      ctx.fillText(ch.key, mx + 50, cy + chH / 2 + 7);
+
+      // Label + sub
+      ctx.textAlign = 'left';
+      ctx.font = `800 17px ${FONT_DISPLAY}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(ch.label, mx + 82, cy + 32);
+
+      ctx.font = `600 13.5px ${FONT_MONO}`;
+      ctx.fillStyle = '#CBD5E1';
+      const subLines = wrapText(ctx, ch.sub, mw - 216);
+      subLines.slice(0, 2).forEach((l, li) => ctx.fillText(l, mx + 82, cy + 54 + li * 17));
+
+      // Tag pill
+      ctx.fillStyle = ch.tagColor + '2A';
+      ctx.strokeStyle = ch.tagColor;
+      ctx.lineWidth = 1.3;
+      roundRectPath(ctx, mx + mw - 134, cy + (chH - 30) / 2, 104, 30, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.font = `800 11.5px ${FONT_MONO}`;
+      ctx.fillStyle = ch.tagColor;
+      ctx.fillText(ch.tag, mx + mw - 82, cy + chH / 2 + 4);
+    });
+    ctx.restore();
+  }
+
+  _renderPortraitVictory(engine, vw, vh) {
+    const sum = engine.victorySummary;
+    if (!sum) return;
+    const ctx = this.ctx;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 8, 18, 0.88)';
+    ctx.fillRect(0, 0, vw, vh);
+
+    const mx = 16;
+    const my = 16;
+    const mw = vw - 32;
+    const mh = vh - 32;
+
+    ctx.fillStyle = 'rgba(11, 18, 34, 0.97)';
+    ctx.strokeStyle = sum.ending.color;
+    ctx.lineWidth = 2.6;
+    roundRectPath(ctx, mx, my, mw, mh, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.font = `800 13px ${FONT_MONO}`;
+    ctx.fillStyle = '#10B981';
+    ctx.fillText(`EXTRACTED // ${sum.floorCode}: ${sum.floorName}`, vw / 2, my + 30);
+
+    ctx.font = `900 30px ${FONT_DISPLAY}`;
+    ctx.fillStyle = sum.ending.color;
+    ctx.fillText(`ENDING: ${sum.ending.title}`, vw / 2, my + 66);
+
+    ctx.font = `600 14px ${FONT_DISPLAY}`;
+    ctx.fillStyle = '#E2E8F0';
+    wrapText(ctx, sum.ending.summary, mw - 40).slice(0, 2).forEach((l, i) => ctx.fillText(l, vw / 2, my + 92 + i * 20));
+
+    // Stats Row
+    const stats = [
+      { k: 'SCORE', v: String(sum.score), col: '#FFD166' },
+      { k: 'TIME', v: `${sum.elapsedSec.toFixed(1)}s`, col: '#00F5FF' },
+      { k: 'LOOPS', v: `${sum.loopsUsed}/${MAX_LOOPS}`, col: '#A855F7' },
+      { k: 'DEJA VU', v: `${sum.dejaVu}%`, col: '#FACC15' },
+    ];
+    const sw = (mw - 48) / stats.length;
+    stats.forEach((st, i) => {
+      const sx = mx + 18 + i * (sw + 4);
+      ctx.fillStyle = 'rgba(15, 25, 48, 0.92)';
+      roundRectPath(ctx, sx, my + 132, sw - 4, 56, 8);
+      ctx.fill();
+      ctx.font = `700 10.5px ${FONT_MONO}`;
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText(st.k, sx + (sw - 4) / 2, my + 151);
+      ctx.font = `900 20px ${FONT_MONO}`;
+      ctx.fillStyle = st.col;
+      ctx.fillText(st.v, sx + (sw - 4) / 2, my + 177);
+    });
+
+    // Mindset Profile Bars
+    const mpY = my + 204;
+    ctx.fillStyle = 'rgba(15, 25, 48, 0.85)';
+    roundRectPath(ctx, mx + 18, mpY, mw - 36, 194, 10);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.font = `800 13px ${FONT_MONO}`;
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillText('PSYCHOLOGICAL MINDSET PROFILE', mx + 32, mpY + 24);
+    sum.mindsetBars.forEach((bar, i) => {
+      const by = mpY + 42 + i * 36;
+      ctx.font = `700 11.5px ${FONT_MONO}`;
+      ctx.fillStyle = '#E2E8F0';
+      ctx.textAlign = 'left';
+      ctx.fillText(bar.label, mx + 32, by + 10);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = bar.color;
+      ctx.fillText(`${bar.pct}%`, mx + mw - 32, by + 10);
+      const bw = mw - 64;
+      ctx.fillStyle = '#070A12';
+      roundRectPath(ctx, mx + 32, by + 15, bw, 11, 4);
+      ctx.fill();
+      ctx.fillStyle = bar.color;
+      roundRectPath(ctx, mx + 32, by + 15, (bw * bar.pct) / 100, 11, 4);
+      ctx.fill();
+    });
+
+    // 60-Second Timeline Sync Breakdown
+    const tlY = mpY + 208;
+    const tlH = Math.max(145, my + mh - tlY - 82);
+    ctx.fillStyle = 'rgba(15, 25, 48, 0.85)';
+    roundRectPath(ctx, mx + 18, tlY, mw - 36, tlH, 10);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.font = `800 13px ${FONT_MONO}`;
+    ctx.fillStyle = '#C084FC';
+    ctx.fillText('60-SECOND TIMELINE SYNC BREAKDOWN', mx + 32, tlY + 24);
+
+    const chartX = mx + 116;
+    const chartW = mw - 148;
+    const tracks = sum.timelines.slice(0, MAX_LOOPS);
+    const stepY = Math.min(34, Math.floor((tlH - 42) / Math.max(1, tracks.length)));
+    tracks.forEach((tr, i) => {
+      const ty = tlY + 38 + i * stepY;
+      ctx.textAlign = 'right';
+      ctx.font = `800 10.5px ${FONT_MONO}`;
+      ctx.fillStyle = tr.color;
+      ctx.fillText(tr.label, chartX - 10, ty + 12);
+      ctx.fillStyle = '#070A12';
+      roundRectPath(ctx, chartX, ty, chartW, 16, 4);
+      ctx.fill();
+      const bpx = Math.max(6, (tr.endTick / LOOP_TICKS) * chartW);
+      ctx.fillStyle = tr.color + '66';
+      ctx.strokeStyle = tr.color;
+      roundRectPath(ctx, chartX, ty, bpx, 16, 4);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Action Buttons
+    const by = my + mh - 64;
+    const bw = (mw - 48) / 2;
+    if (sum.hasNextFloor) {
+      this._drawCyberButton(mx + 18, by, bw, 48, 'NEXT FLOOR >>', '#10B981', this._registerBtn('VIC_NEXT', mx + 18, by, bw, 48), true);
+      this._drawCyberButton(mx + 30 + bw, by, bw, 48, 'REPLAY FLOOR', '#38BDF8', this._registerBtn('VIC_REPLAY', mx + 30 + bw, by, bw, 48), false);
+    } else {
+      this._drawCyberButton(mx + 18, by, bw, 48, 'REPLAY APEX', '#00F5FF', this._registerBtn('VIC_REPLAY', mx + 18, by, bw, 48), true);
+      this._drawCyberButton(mx + 30 + bw, by, bw, 48, 'FLOOR SELECT', '#A855F7', this._registerBtn('VIC_FLOORS', mx + 30 + bw, by, bw, 48), false);
+    }
     ctx.restore();
   }
 

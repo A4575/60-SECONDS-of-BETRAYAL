@@ -2,7 +2,7 @@
   "name": "60 SECONDS TO BETRAYAL",
   "short_name": "60s Betrayal",
   "description": "Cyber-Noir Time-Loop Stealth Heist & Psychological Mind-Games PWA",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

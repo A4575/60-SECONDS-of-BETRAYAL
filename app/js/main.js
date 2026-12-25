@@ -16,6 +16,7 @@ import { GameEngine } from './engine.js';
 import { GameRenderer } from './renderer.js';
 
 const appShell = document.getElementById('app-shell');
+const stageWrap = document.getElementById('stage-wrap');
 const canvas = document.getElementById('game-canvas');
 const touchDeck = document.getElementById('touch-deck');
 const deckStatus = document.getElementById('deck-status');
@@ -31,6 +32,12 @@ const btnSprint = document.getElementById('btn-sprint');
 const btnUse = document.getElementById('btn-use');
 const btnUseTitle = document.getElementById('btn-use-title');
 const btnUseSub = document.getElementById('btn-use-sub');
+const stepBtns = {
+  A: { el: document.getElementById('step-btn-A'), sub: document.getElementById('step-sub-A') },
+  B: { el: document.getElementById('step-btn-B'), sub: document.getElementById('step-sub-B') },
+  C: { el: document.getElementById('step-btn-C'), sub: document.getElementById('step-sub-C') },
+  D: { el: document.getElementById('step-btn-D'), sub: document.getElementById('step-sub-D') },
+};
 
 const pwaInstallBtn = document.getElementById('pwa-install-btn');
 const iosInstallPill = document.getElementById('ios-install-pill');
@@ -53,6 +60,7 @@ const touchState = {
   joyY: 0,
   sprint: false,
   use: false,
+  stepUseHeld: false,
   decoy: false,
   rewindQueued: false,
 };
@@ -72,6 +80,28 @@ function shouldShowTouchDeck() {
   return isTouchCapableDevice();
 }
 
+function syncCanvasViewport() {
+  const isPortraitTouch =
+    appShell.classList.contains('touch-on') && window.innerHeight > window.innerWidth;
+  if (isPortraitTouch) {
+    const sw = Math.max(240, stageWrap.clientWidth || window.innerWidth);
+    const sh = Math.max(240, stageWrap.clientHeight || Math.round(window.innerHeight * 0.65));
+    const vw = 680;
+    const vh = Math.max(660, Math.min(1180, Math.round(vw * (sh / sw))));
+    if (canvas.width !== vw || canvas.height !== vh) {
+      canvas.width = vw;
+      canvas.height = vh;
+    }
+    renderer.setViewport(true, vw, vh);
+  } else {
+    if (canvas.width !== CANVAS_W || canvas.height !== CANVAS_H) {
+      canvas.width = CANVAS_W;
+      canvas.height = CANVAS_H;
+    }
+    renderer.setViewport(false, CANVAS_W, CANVAS_H);
+  }
+}
+
 function syncTouchDeckVisibility() {
   const show = shouldShowTouchDeck();
   if (show) {
@@ -81,7 +111,11 @@ function syncTouchDeckVisibility() {
     touchDeck.classList.add('hidden');
     appShell.classList.remove('touch-on');
   }
+  requestAnimationFrame(syncCanvasViewport);
 }
+
+window.addEventListener('resize', syncCanvasViewport, { passive: true });
+window.addEventListener('orientationchange', () => setTimeout(syncCanvasViewport, 120), { passive: true });
 
 // First-gesture audio unlock for iOS / Android / Desktop browsers
 function unlockAudioOnce() {
@@ -97,8 +131,8 @@ function clientToVirtual(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
   if (rect.width === 0 || rect.height === 0) return { x: -1, y: -1 };
   return {
-    x: ((clientX - rect.left) / rect.width) * CANVAS_W,
-    y: ((clientY - rect.top) / rect.height) * CANVAS_H,
+    x: ((clientX - rect.left) / rect.width) * canvas.width,
+    y: ((clientY - rect.top) / rect.height) * canvas.height,
   };
 }
 
@@ -244,10 +278,20 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Gameplay Chrono-Rewind [R]
-  if (engine.state === STATES.PLAYING && code === 'KeyR') {
-    keyRewindQueued = true;
-  }
+    // Gameplay Chrono-Rewind [R] and quick Step Keys [1-4] for A/B/C/D on PC
+    if (engine.state === STATES.PLAYING) {
+      if (code === 'KeyR') {
+        keyRewindQueued = true;
+      } else if (code === 'Digit1') {
+        engine.triggerStepKey('A');
+      } else if (code === 'Digit2') {
+        engine.triggerStepKey('B');
+      } else if (code === 'Digit3') {
+        engine.triggerStepKey('C');
+      } else if (code === 'Digit4') {
+        engine.triggerStepKey('D');
+      }
+    }
 });
 
 window.addEventListener('keyup', (e) => {
@@ -268,10 +312,12 @@ function resetTouchInputs() {
   touchState.joyY = 0;
   touchState.sprint = false;
   touchState.use = false;
+  touchState.stepUseHeld = false;
   touchState.decoy = false;
   joyPuck.style.transform = 'translate(0px, 0px)';
   btnSprint.classList.remove('pressed');
   btnUse.classList.remove('pressed');
+  Object.values(stepBtns).forEach((s) => s.el && s.el.classList.remove('pressed'));
   btnDecoy.classList.remove('pressed');
   btnRewind.classList.remove('pressed');
 }
@@ -363,6 +409,31 @@ const endRewindBtn = () => btnRewind.classList.remove('pressed');
 btnRewind.addEventListener('pointerup', endRewindBtn);
 btnRewind.addEventListener('pointercancel', endRewindBtn);
 
+// Bind the 4 Centered Step Key Buttons [A] [B] [C] [D]
+for (const key of ['A', 'B', 'C', 'D']) {
+  const ref = stepBtns[key];
+  if (!ref || !ref.el) continue;
+  const { el } = ref;
+  let pid = null;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.unlock();
+    pid = e.pointerId;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('pressed');
+    touchState.stepUseHeld = true;
+    engine.triggerStepKey(key);
+  });
+  const endStep = (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null;
+    touchState.stepUseHeld = false;
+    el.classList.remove('pressed');
+  };
+  el.addEventListener('pointerup', endStep);
+  el.addEventListener('pointercancel', endStep);
+}
+
 deckPauseBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   audio.unlock();
@@ -393,12 +464,28 @@ function syncTouchDeckLabels() {
   const it = playing ? engine.player.interactTarget : null;
   if (it) {
     btnUse.classList.add('interact-ready');
-    btnUseTitle.textContent = it.actionText;
-    btnUseSub.textContent = it.type === 'COMMS' ? 'TAP' : 'HOLD';
+    btnUseTitle.textContent = `STEP ${it.stepKey}`;
+    btnUseSub.textContent = 'PRESS';
   } else {
     btnUse.classList.remove('interact-ready');
     btnUseTitle.textContent = 'USE';
-    btnUseSub.textContent = 'HACK';
+    btnUseSub.textContent = 'OPEN';
+  }
+
+  // Sync the 4 Centered Step Key Buttons [A] [B] [C] [D]
+  const steps = engine.getStepButtonsState();
+  for (const st of steps) {
+    const ref = stepBtns[st.key];
+    if (!ref || !ref.el || !ref.sub) continue;
+    ref.el.classList.toggle('step-ready', st.ready);
+    ref.el.classList.toggle('step-done', st.active && !st.ready);
+    if (st.progress > 0 && st.progress < 1) {
+      ref.sub.textContent = `${Math.round(st.progress * 100)}%`;
+    } else if (st.active) {
+      ref.sub.textContent = 'OPEN';
+    } else {
+      ref.sub.textContent = st.sub;
+    }
   }
 
   if (playing) {
@@ -496,7 +583,7 @@ function readFrameInput() {
   const moveX = Math.abs(touchState.joyX) > 0.01 ? touchState.joyX : kx;
   const moveY = Math.abs(touchState.joyY) > 0.01 ? touchState.joyY : ky;
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.sprint;
-  const use = keys.has('KeyE') || keys.has('Space') || touchState.use;
+  const use = keys.has('KeyE') || keys.has('Space') || touchState.use || touchState.stepUseHeld;
   const decoy = keys.has('KeyQ') || touchState.decoy;
   const rewindPressed = keyRewindQueued || touchState.rewindQueued;
   keyRewindQueued = false;
@@ -506,6 +593,7 @@ function readFrameInput() {
 }
 
 syncTouchDeckVisibility();
+syncCanvasViewport();
 syncPwaBanners();
 
 let lastTime = performance.now();
@@ -522,7 +610,9 @@ function frame(now) {
     accumulator -= FIXED_DT;
   }
 
+  syncCanvasViewport();
   const touchActive = !touchDeck.classList.contains('hidden');
+  engine.useNumericSteps = !touchActive;
   renderer.render(engine, touchActive);
   syncTouchDeckLabels();
   syncPwaBanners();

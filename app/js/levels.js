@@ -46,17 +46,23 @@ const FLOOR_BLUEPRINTS = [
     spawn: { col: 2, row: 2 },
     extraction: { col: 21, row: 2 },
     vaultCore: { col: 20, row: 8, label: 'VAULT CORE' },
+    stepMeta: [
+      { key: 'A', sub: 'D1' },
+      { key: 'B', sub: 'L1' },
+      { key: 'C', sub: 'VEX' },
+      { key: 'D', sub: 'TRAP' },
+    ],
     comms: [
-      { id: 'COMMS_VEX', col: 3, row: 3, npc: 'VEX', label: 'COMMS: VEX' },
+      { id: 'COMMS_VEX', col: 3, row: 3, npc: 'VEX', stepKey: 'C', label: 'C: VEX' },
     ],
     plates: [
-      { id: 'P1', col: 3, row: 7, label: 'P1', controls: ['D1'] },
+      { id: 'P1', col: 3, row: 7, stepKey: 'A', label: 'A', controls: ['D1'] },
     ],
     doors: [
       { id: 'D1', col: 5, row: 5, orientation: 'V', label: 'D1', requires: ['P1'], mode: 'ALL' },
     ],
     terminals: [
-      { id: 'T1', col: 11, row: 9, label: 'T1', controls: ['L1'] },
+      { id: 'T1', col: 11, row: 9, stepKey: 'B', label: 'B', controls: ['L1'] },
     ],
     lasers: [
       { id: 'L1', col: 16, row: 8, orientation: 'V', label: 'L1', disabledBy: ['T1'] },
@@ -136,19 +142,25 @@ const FLOOR_BLUEPRINTS = [
     spawn: { col: 2, row: 2 },
     extraction: { col: 20, row: 2 },
     vaultCore: { col: 20, row: 7, label: 'ARCHIVE CORE' },
+    stepMeta: [
+      { key: 'A', sub: 'D1' },
+      { key: 'B', sub: 'D2' },
+      { key: 'C', sub: 'L1' },
+      { key: 'D', sub: 'MIRA' },
+    ],
     comms: [
-      { id: 'COMMS_MIRA', col: 3, row: 3, npc: 'MIRA', label: 'COMMS: MIRA' },
+      { id: 'COMMS_MIRA', col: 3, row: 3, npc: 'MIRA', stepKey: 'D', label: 'D: MIRA' },
     ],
     plates: [
-      { id: 'P1', col: 3, row: 8, label: 'P1', controls: ['D1'] },
+      { id: 'P1', col: 3, row: 8, stepKey: 'A', label: 'A', controls: ['D1'] },
     ],
     doors: [
       { id: 'D1', col: 5, row: 4, orientation: 'V', label: 'D1', requires: ['P1'], mode: 'ALL' },
       { id: 'D2', col: 17, row: 2, orientation: 'V', label: 'D2', requires: ['T1'], mode: 'ALL' },
     ],
     terminals: [
-      { id: 'T1', col: 11, row: 1, label: 'T1', controls: ['D2'] },
-      { id: 'T2', col: 15, row: 9, label: 'T2', controls: ['L1'] },
+      { id: 'T1', col: 11, row: 1, stepKey: 'B', label: 'B', controls: ['D2'] },
+      { id: 'T2', col: 15, row: 9, stepKey: 'C', label: 'C', controls: ['L1'] },
     ],
     lasers: [
       { id: 'L1', col: 17, row: 7, orientation: 'V', label: 'L1', disabledBy: ['T2'] },
@@ -246,12 +258,18 @@ const FLOOR_BLUEPRINTS = [
     spawn: { col: 2, row: 2 },
     extraction: { col: 21, row: 2 },
     vaultCore: { col: 14, row: 7, label: 'APEX CORE' },
+    stepMeta: [
+      { key: 'A', sub: 'D1+D3' },
+      { key: 'B', sub: 'D2+L2' },
+      { key: 'C', sub: 'L1+D3' },
+      { key: 'D', sub: 'COMMS' },
+    ],
     comms: [
-      { id: 'COMMS_STANDOFF', col: 3, row: 3, npc: 'STANDOFF', label: 'COMMS: STANDOFF' },
+      { id: 'COMMS_STANDOFF', col: 3, row: 3, npc: 'STANDOFF', stepKey: 'D', label: 'D: COMMS' },
     ],
     plates: [
-      { id: 'P1', col: 3, row: 8, label: 'P1', controls: ['D1', 'D3'] },
-      { id: 'P2', col: 7, row: 2, label: 'P2', controls: ['D2', 'L2'] },
+      { id: 'P1', col: 3, row: 8, stepKey: 'A', label: 'A', controls: ['D1', 'D3'] },
+      { id: 'P2', col: 7, row: 2, stepKey: 'B', label: 'B', controls: ['D2', 'L2'] },
     ],
     doors: [
       { id: 'D1', col: 5, row: 3, orientation: 'V', label: 'D1', requires: ['P1'], mode: 'ALL' },
@@ -259,7 +277,7 @@ const FLOOR_BLUEPRINTS = [
       { id: 'D3', col: 19, row: 2, orientation: 'V', label: 'D3', requires: ['P1', 'T1'], mode: 'ALL' },
     ],
     terminals: [
-      { id: 'T1', col: 8, row: 9, label: 'T1', controls: ['L1', 'D3'] },
+      { id: 'T1', col: 8, row: 9, stepKey: 'C', label: 'C', controls: ['L1', 'D3'] },
     ],
     lasers: [
       { id: 'L2', col: 8, row: 5, orientation: 'H', label: 'L2', disabledBy: ['P2'] },
@@ -421,6 +439,7 @@ export function instantiateFloor(floorIndex) {
     controls: [...p.controls],
     pressed: false,
     graceTicks: 0,
+    latchTicks: 0,
     pressedBy: null,
   }));
 
@@ -440,6 +459,7 @@ export function instantiateFloor(floorIndex) {
     controls: [...t.controls],
     hacked: false,
     progress: 0,
+    autoHackActive: false,
     backdoorTriggered: false,
     backdoorPurged: false,
   }));
@@ -524,6 +544,7 @@ export function instantiateFloor(floorIndex) {
     npcPrimary: bp.npcPrimary,
     parTime: bp.parTime,
     tip: bp.tip,
+    stepMeta: bp.stepMeta.map((m) => ({ ...m })),
     walls,
     spawn,
     extraction,

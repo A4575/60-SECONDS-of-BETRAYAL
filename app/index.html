@@ -4,7 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#070A12">
-  <meta name="description" content="60 SECONDS TO BETRAYAL — Cyber-Noir Time-Loop Stealth Heist & Psychological Mind-Games PWA">
+  <meta name="description" content="Play 60 SECONDS TO BETRAYAL free online on PC and Mobile — a Cyber-Noir Time-Loop Stealth Heist & Psychological Mind-Games PWA. Rewind time, sync 4 Ghost Clones, outsmart Adaptive Deja Vu AI, and unlock 4 endings.">
+  <meta name="keywords" content="60 Seconds to Betrayal, stealth heist game, time loop game, browser game, PWA mobile game, cyber noir game, ghost clones, play free online">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://weathered-union-b909.60-seconds-to-betrayal-2.workers.dev/">
+
+  <!-- Open Graph & Social Sharing -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="60 SECONDS TO BETRAYAL — Cyber-Noir Time-Loop Stealth Heist">
+  <meta property="og:description" content="Rewind 60-second heist loops, sync up to 4 Ghost Clones, outplay Adaptive Deja Vu AI, and read VEX & MIRA's psychological tells. Play free on Mobile & PC.">
+  <meta property="og:url" content="https://weathered-union-b909.60-seconds-to-betrayal-2.workers.dev/">
+  <meta property="og:image" content="https://weathered-union-b909.60-seconds-to-betrayal-2.workers.dev/icons/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="60 SECONDS TO BETRAYAL — Play Free Online">
+  <meta name="twitter:description" content="Cyber-Noir Time-Loop Stealth Heist with Ghost Clones, Adaptive AI, and 4 Psychological Endings. Installable Mobile & PC PWA.">
+  <meta name="twitter:image" content="https://weathered-union-b909.60-seconds-to-betrayal-2.workers.dev/icons/icon-512.png">
+
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="60s Betrayal">
@@ -12,7 +27,27 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="stylesheet" href="./styles.css">
-  <title>60 SECONDS TO BETRAYAL</title>
+  <title>60 SECONDS TO BETRAYAL — Free Cyber-Noir Time-Loop Stealth Heist Game</title>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoGame",
+    "name": "60 SECONDS TO BETRAYAL",
+    "description": "A top-down Cyber-Noir Time-Loop Stealth Heist and Psychological Mind-Games browser & installable mobile PWA game. Rewind 60-second loops, synchronize up to 4 Ghost Clones, outsmart Adaptive Deja Vu AI, and unlock 4 endings.",
+    "url": "https://weathered-union-b909.60-seconds-to-betrayal-2.workers.dev/",
+    "image": "https://weathered-union-b909.60-seconds-to-betrayal-2.workers.dev/icons/icon-512.png",
+    "genre": ["Stealth", "Strategy", "Puzzle", "Action"],
+    "playMode": "SinglePlayer",
+    "applicationCategory": "Game",
+    "operatingSystem": "Web, Android, iOS, Windows, macOS",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
 </head>
 <body>
   <div id="app-shell" class="app-shell">
@@ -39,6 +74,26 @@
         <span class="deck-tag">CHRONO DECK // MULTI-TOUCH</span>
         <span id="deck-status" class="deck-status">STANDBY</span>
         <button id="deck-pause-btn" class="deck-pause-btn" type="button" aria-label="Pause Game">|| PAUSE</button>
+      </div>
+
+      <!-- Centered 1-Row Step Keys: A, B, C, D (auto-lights up when near that step!) -->
+      <div class="step-row" aria-label="Step Keys A B C D">
+        <button id="step-btn-A" class="step-btn" data-step="A" type="button">
+          <span class="step-key">A</span>
+          <span id="step-sub-A" class="step-sub">D1</span>
+        </button>
+        <button id="step-btn-B" class="step-btn" data-step="B" type="button">
+          <span class="step-key">B</span>
+          <span id="step-sub-B" class="step-sub">L1</span>
+        </button>
+        <button id="step-btn-C" class="step-btn" data-step="C" type="button">
+          <span class="step-key">C</span>
+          <span id="step-sub-C" class="step-sub">VEX</span>
+        </button>
+        <button id="step-btn-D" class="step-btn" data-step="D" type="button">
+          <span class="step-key">D</span>
+          <span id="step-sub-D" class="step-sub">TRAP</span>
+        </button>
       </div>
 
       <div class="deck-controls">
@@ -73,11 +128,16 @@
 
           <button id="btn-use" class="pad-btn btn-use" type="button">
             <span id="btn-use-title" class="pad-title">USE</span>
-            <span id="btn-use-sub" class="pad-sub">HACK</span>
+            <span id="btn-use-sub" class="pad-sub">OPEN</span>
           </button>
         </div>
       </div>
     </section>
+  </div>
+
+  <div class="sr-only">
+    <h1>60 SECONDS TO BETRAYAL — Cyber-Noir Time-Loop Stealth Heist Game</h1>
+    <p>Play 60 SECONDS TO BETRAYAL free online on Mobile and PC. Rewind 60-second heist loops, synchronize up to 4 holographic Ghost Clones to hold pressure plates and hack terminals, outsmart Adaptive Deja Vu security AI, and read psychological Mindset Cues from VEX and MIRA across 3 handcrafted heist floors to unlock 4 endings.</p>
   </div>
 
   <script type="module" src="./js/main.js"></script>

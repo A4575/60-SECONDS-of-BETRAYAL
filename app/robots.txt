@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://weathered-union-b909.60-seconds-to-betrayal-2.workers.dev/sitemap.xml

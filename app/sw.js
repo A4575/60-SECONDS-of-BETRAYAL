@@ -1,9 +1,9 @@
 // Service Worker for 100% Offline Play — 60 SECONDS TO BETRAYAL
-const CACHE_NAME = '60s-betrayal-pwa-v2';
+// v4: Safe against Cloudflare /index.html -> / redirects (fixes Chrome Android ERR_FAILED)
+const CACHE_NAME = '60s-betrayal-pwa-v9';
 
 const APP_ASSETS = [
   './',
-  './index.html',
   './styles.css',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -20,9 +20,37 @@ const APP_ASSETS = [
   './js/main.js',
 ];
 
+// Strip the redirected flag so Chrome never rejects a cached navigation response with ERR_FAILED
+async function toCleanResponse(resp) {
+  if (!resp || !resp.redirected) return resp;
+  const body = await resp.blob();
+  return new Response(body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers: resp.headers,
+  });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then(async (cache) => {
+        await Promise.all(
+          APP_ASSETS.map(async (url) => {
+            try {
+              const resp = await fetch(url, { cache: 'reload' });
+              if (resp && resp.ok) {
+                const clean = await toCleanResponse(resp);
+                await cache.put(url, clean);
+              }
+            } catch {
+              // Skip transient failure without breaking SW install
+            }
+          })
+        );
+      })
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -42,18 +70,42 @@ self.addEventListener('fetch', (event) => {
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then((resp) => {
-          if (resp && resp.status === 200 && resp.type === 'basic') {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+  // Navigation requests (opening / or /index.html or installed PWA icon):
+  // Network-first with clean non-redirected fallback to cached './'
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then(async (resp) => {
+          const clean = await toCleanResponse(resp);
+          if (clean && clean.ok) {
+            const copy = clean.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./', copy));
           }
-          return resp;
+          return clean;
         })
-        .catch(() => caches.match('./index.html'));
-    })
+        .catch(async () => {
+          const cached = await caches.match('./');
+          return cached ? toCleanResponse(cached) : Response.error();
+        })
+    );
+    return;
+  }
+
+  // Static assets: network-first with cache fallback so updates stay 100% in sync (still 100% offline-ready!)
+  event.respondWith(
+    fetch(event.request)
+      .then(async (resp) => {
+        if (resp && resp.ok && resp.type === 'basic') {
+          const clean = await toCleanResponse(resp);
+          const copy = clean.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return clean;
+        }
+        return resp;
+      })
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        return cached ? toCleanResponse(cached) : caches.match('./');
+      })
   );
 });

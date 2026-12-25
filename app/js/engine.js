@@ -84,6 +84,7 @@ export class GameEngine {
     this.state = STATES.TITLE;
     this.prevStateBeforePause = STATES.PLAYING;
     this.uiTick = 0; // monotonic visual tick for menus/animations
+    this.useNumericSteps = false; // true on Laptop/PC (1,2,3,4), false on Mobile (A,B,C,D)
 
     // Floor & Run state
     this.floorIndex = 0;
@@ -534,12 +535,14 @@ export class GameEngine {
       const pos = tileCenter(c.col, c.row);
       placed.push({
         id: `TW${placed.length + 1}`,
+        stepKey: 'D',
         col: c.col,
         row: c.row,
         x: pos.x,
         y: pos.y,
         armed: true,
         disarmProgress: 0,
+        autoDisarmActive: false,
       });
     }
 
@@ -884,76 +887,192 @@ export class GameEngine {
       return actionMask;
     }
 
-    // Disarming Chrono-Tripwire by holding USE
-    if (useHeld && this.player.interactTarget && this.player.interactTarget.type === 'TRIPWIRE') {
-      const tw = this.player.interactTarget.ref;
-      tw.disarmProgress = Math.min(1, tw.disarmProgress + 1 / DISARM_DURATION_TICKS);
-      if (this.tick % 10 === 0) {
-        this.audio.play('hack_tick', { progress: tw.disarmProgress });
-      }
-      if (tw.disarmProgress >= 1) {
-        tw.armed = false;
-        this._spawnParticles(tw.x, tw.y, '#34D399', 16, 120);
-        this._spawnFloatingText(tw.x, tw.y - 16, 'TRIPWIRE DISARMED', '#34D399');
-        this._recordEvent('DISARM', 'DISARMED TRAP');
-        this._applyMindset({ paranoia: 6, solo: 4 });
-        this.audio.play('hack_done');
-      }
-    } else {
-      // Gently decay partial disarm progress if player lets go
-      for (const tw of this.floor.tripwires) {
-        if (tw.armed && tw.disarmProgress > 0) {
-          tw.disarmProgress = Math.max(0, tw.disarmProgress - 0.02);
+    // Pressing USE/E near a Plate latches it open cleanly too!
+    if (useEdge && this.player.interactTarget && this.player.interactTarget.type === 'PLATE') {
+      this._activatePlateByPlayer(this.player.interactTarget.ref);
+    }
+
+    // Pressing USE/E near a Terminal starts smooth auto-hack while standing near it
+    if (useEdge && this.player.interactTarget && this.player.interactTarget.type === 'TERMINAL') {
+      this.player.interactTarget.ref.autoHackActive = true;
+    }
+
+    // Disarming Chrono-Tripwire by holding USE or after pressing [D] while near it
+    if (useEdge && this.player.interactTarget && this.player.interactTarget.type === 'TRIPWIRE') {
+      this.player.interactTarget.ref.autoDisarmActive = true;
+    }
+
+    let disarmingAny = false;
+    for (const tw of this.floor.tripwires) {
+      if (!tw.armed) continue;
+      const inRange = Math.hypot(this.player.x - tw.x, this.player.y - tw.y) <= TRIPWIRE_DISARM_RANGE + 14;
+      if (!inRange) tw.autoDisarmActive = false;
+      const activeDisarm = inRange && (useHeld || tw.autoDisarmActive);
+      if (activeDisarm) {
+        disarmingAny = true;
+        tw.disarmProgress = Math.min(1, tw.disarmProgress + 1 / DISARM_DURATION_TICKS);
+        if (this.tick % 10 === 0) {
+          this.audio.play('hack_tick', { progress: tw.disarmProgress });
         }
+        if (tw.disarmProgress >= 1) {
+          tw.armed = false;
+          tw.autoDisarmActive = false;
+          this._spawnParticles(tw.x, tw.y, '#34D399', 16, 120);
+          this._spawnFloatingText(tw.x, tw.y - 16, `STEP [${this.formatStepKey('D')}] TRAP DISARMED!`, '#34D399');
+          this._recordEvent('DISARM', 'DISARMED TRAP');
+          this._applyMindset({ paranoia: 6, solo: 4 });
+          this.audio.play('hack_done');
+        }
+      } else if (tw.disarmProgress > 0) {
+        tw.disarmProgress = Math.max(0, tw.disarmProgress - 0.02);
+      }
+    }
+    if (disarmingAny) actionMask |= ACT.USE;
+
+    return actionMask;
+  }
+
+  _activatePlateByPlayer(plate) {
+    if (!plate) return;
+    const wasPressed = plate.pressed;
+    plate.pressed = true;
+    plate.latchTicks = 420; // Stays cleanly open 7.0s after pressing [A]/[B]!
+    plate.graceTicks = PLATE_GRACE_TICKS;
+    plate.pressedBy = 'PLAYER';
+    this.audio.play('plate_on');
+    this._spawnRipple(plate.x, plate.y, 56, '#34D399');
+    this._spawnParticles(plate.x, plate.y, '#34D399', 14, 110);
+    this._spawnFloatingText(
+      plate.x,
+      plate.y - 18,
+      `STEP [${this.formatStepKey(plate.stepKey)}] OPENED ${plate.controls.join('+')}!`,
+      '#34D399'
+    );
+    if (!wasPressed) {
+      this._recordEvent('PLATE', `PRESSED ${plate.stepKey}`);
+    }
+  }
+
+  // Called directly when the player taps [A], [B], [C], or [D] on the mobile control panel!
+  triggerStepKey(stepKey) {
+    if (this.state !== STATES.PLAYING || !this.floor) return false;
+    const px = this.player.x;
+    const py = this.player.y;
+    const range = 78;
+
+    // 1. Armed Tripwire matching key (D)
+    for (const tw of this.floor.tripwires) {
+      if (tw.armed && tw.stepKey === stepKey && Math.hypot(px - tw.x, py - tw.y) <= range) {
+        tw.autoDisarmActive = true;
+        this.audio.play('hack_tick');
+        return true;
       }
     }
 
-    return actionMask;
+    // 2. Comms Booth matching key (C or D)
+    for (const c of this.floor.comms) {
+      if (c.stepKey === stepKey && Math.hypot(px - c.x, py - c.y) <= range) {
+        c.used = true;
+        this.activeDialogue = getMidHeistCommsDialogue(this.floorIndex, this.runFlags);
+        this.state = STATES.DIALOGUE;
+        this.audio.play('ui_confirm');
+        return true;
+      }
+    }
+
+    // 3. Unhacked Terminal matching key (B or C) -> starts smooth auto-hack while near!
+    for (const t of this.floor.terminals) {
+      if (!t.hacked && t.stepKey === stepKey && Math.hypot(px - t.x, py - t.y) <= range) {
+        t.autoHackActive = true;
+        this.audio.play('hack_tick');
+        this._spawnFloatingText(t.x, t.y - 20, `HACKING [${this.formatStepKey(stepKey)}]...`, '#00F5FF');
+        return true;
+      }
+    }
+
+    // 4. Pressure Plate matching key (A or B) -> immediately activates & opens its door/laser!
+    for (const pl of this.floor.plates) {
+      if (pl.stepKey === stepKey && Math.hypot(px - pl.x, py - pl.y) <= range) {
+        this._activatePlateByPlayer(pl);
+        return true;
+      }
+    }
+
+    this.audio.play('ui_move');
+    return false;
   }
 
   _findNearestInteractable(px, py) {
     let best = null;
     let bestDist = Infinity;
+    const range = 74;
 
-    // 1. Comms booths
-    for (const c of this.floor.comms) {
-      const d = Math.hypot(px - c.x, py - c.y);
-      if (d <= INTERACT_RANGE && d < bestDist) {
-        bestDist = d;
-        best = { type: 'COMMS', id: c.id, label: c.label, actionText: 'COMMS', ref: c, progress: 0 };
-      }
-    }
-
-    // 2. Armed Chrono-Tripwires (disarm range > trigger radius!)
+    // 1. Armed Chrono-Tripwires (D)
     for (const tw of this.floor.tripwires) {
       if (!tw.armed) continue;
       const d = Math.hypot(px - tw.x, py - tw.y);
-      if (d <= TRIPWIRE_DISARM_RANGE && d < bestDist) {
+      if (d <= range && d < bestDist) {
         bestDist = d;
         best = {
           type: 'TRIPWIRE',
           id: tw.id,
-          label: 'CHRONO-TRIPWIRE',
-          actionText: 'DISARM',
+          stepKey: tw.stepKey || 'D',
+          label: 'TRAP',
+          actionText: `PRESS [${tw.stepKey || 'D'}]`,
           ref: tw,
           progress: tw.disarmProgress,
         };
       }
     }
 
-    // 3. Unhacked Terminals
+    // 2. Unhacked Terminals (B / C)
     for (const t of this.floor.terminals) {
       if (t.hacked) continue;
       const d = Math.hypot(px - t.x, py - t.y);
-      if (d <= INTERACT_RANGE && d < bestDist) {
+      if (d <= range && d < bestDist) {
         bestDist = d;
         best = {
           type: 'TERMINAL',
           id: t.id,
-          label: `TERMINAL ${t.label}`,
-          actionText: 'HACK',
+          stepKey: t.stepKey,
+          label: `STEP ${t.stepKey}`,
+          actionText: `PRESS [${t.stepKey}]`,
           ref: t,
           progress: t.progress,
+        };
+      }
+    }
+
+    // 3. Comms Booths (C / D)
+    for (const c of this.floor.comms) {
+      const d = Math.hypot(px - c.x, py - c.y);
+      if (d <= range && d < bestDist) {
+        bestDist = d;
+        best = {
+          type: 'COMMS',
+          id: c.id,
+          stepKey: c.stepKey,
+          label: c.label,
+          actionText: `PRESS [${c.stepKey}]`,
+          ref: c,
+          progress: 0,
+        };
+      }
+    }
+
+    // 4. Pressure Plates (A / B)
+    for (const pl of this.floor.plates) {
+      const d = Math.hypot(px - pl.x, py - pl.y);
+      if (d <= range && d < bestDist) {
+        bestDist = d;
+        best = {
+          type: 'PLATE',
+          id: pl.id,
+          stepKey: pl.stepKey,
+          label: `STEP ${pl.stepKey}`,
+          actionText: `PRESS [${pl.stepKey}]`,
+          ref: pl,
+          progress: pl.pressed ? 1 : 0,
         };
       }
     }
@@ -1143,18 +1262,24 @@ export class GameEngine {
   // PLATES, DOORS, TERMINALS, LASERS & DIEGETIC WIRES
   // =========================================================================
   _updatePlatesAndDoors() {
-    const actors = [
-      { id: 'PLAYER', x: this.player.x, y: this.player.y, active: true },
-      ...this.activeClones.filter((c) => c.active && !c.shattered),
-    ];
+    const activeClones = this.activeClones.filter((c) => c.active && !c.shattered);
+    const cloneAutoR2 = 48 * 48; // Ghost clones around OR on top of block automatically activate it!
+    const playerStandR2 = (PLATE_RADIUS + 4) * (PLATE_RADIUS + 4);
 
     for (const plate of this.floor.plates) {
       let occupier = null;
-      for (const a of actors) {
-        if (distSq(a.x, a.y, plate.x, plate.y) <= PLATE_RADIUS * PLATE_RADIUS) {
-          occupier = a.id;
+
+      // 1. Ghost Clones around or on top of the plate AUTOMATICALLY activate it!
+      for (const c of activeClones) {
+        if (distSq(c.x, c.y, plate.x, plate.y) <= cloneAutoR2) {
+          occupier = `CLONE #${c.id}`;
           break;
         }
+      }
+
+      // 2. Present Player standing directly on plate also activates it
+      if (!occupier && distSq(this.player.x, this.player.y, plate.x, plate.y) <= playerStandR2) {
+        occupier = 'PLAYER';
       }
 
       const wasPressed = plate.pressed;
@@ -1166,8 +1291,24 @@ export class GameEngine {
           this.audio.play('plate_on');
           this._spawnRipple(plate.x, plate.y, 44, '#34D399');
           if (occupier === 'PLAYER') {
-            this._recordEvent('PLATE', `HELD ${plate.label}`);
+            this._recordEvent('PLATE', `HELD ${plate.stepKey}`);
+          } else {
+            this._spawnFloatingText(
+              plate.x,
+              plate.y - 16,
+              `${occupier} AUTO-OPENED ${this.formatStepKey(plate.stepKey)}!`,
+              '#34D399'
+            );
           }
+        }
+      } else if (plate.latchTicks > 0) {
+        // Latched open from pressing [A] / [B] on control panel!
+        plate.latchTicks--;
+        plate.pressed = true;
+        if (plate.latchTicks === 0 && plate.graceTicks === 0) {
+          plate.pressed = false;
+          plate.pressedBy = null;
+          if (wasPressed) this.audio.play('plate_off');
         }
       } else if (plate.graceTicks > 0) {
         plate.graceTicks--;
@@ -1201,23 +1342,29 @@ export class GameEngine {
   }
 
   _updateTerminalsAndLasers(input) {
+    const hackRangeSq = 78 * 78;
+    const cloneAutoSq = 54 * 54;
+
     for (const term of this.floor.terminals) {
       if (term.hacked) continue;
 
       let beingHacked = false;
       let hackedByPlayer = false;
 
-      // Present player hacking
-      if (input.use && distSq(this.player.x, this.player.y, term.x, term.y) <= INTERACT_RANGE * INTERACT_RANGE) {
+      const playerNear = distSq(this.player.x, this.player.y, term.x, term.y) <= hackRangeSq;
+      if (!playerNear) term.autoHackActive = false;
+
+      // Present player hacking (either holding USE / step key, OR tapped [B]/[C] and staying nearby!)
+      if (playerNear && (input.use || term.autoHackActive)) {
         beingHacked = true;
         hackedByPlayer = true;
       }
 
-      // Active Ghost Clones holding USE near terminal can ALSO hack it synchronously!
+      // Active Ghost Clones around OR on top of terminal AUTOMATICALLY activate/hack it!
       if (!beingHacked) {
         for (const c of this.activeClones) {
-          if (c.active && !c.shattered && (c.actionMask & ACT.USE)) {
-            if (distSq(c.x, c.y, term.x, term.y) <= INTERACT_RANGE * INTERACT_RANGE) {
+          if (c.active && !c.shattered) {
+            if (distSq(c.x, c.y, term.x, term.y) <= cloneAutoSq) {
               beingHacked = true;
               break;
             }
@@ -1856,29 +2003,89 @@ export class GameEngine {
     return remTicks / 60;
   }
 
+  formatStepKey(stepKey) {
+    if (!this.useNumericSteps) return stepKey;
+    const map = { A: '1', B: '2', C: '3', D: '4' };
+    return map[stepKey] || stepKey;
+  }
+
   getCurrentObjective() {
     if (!this.floor) return '';
+    const k = (s) => this.formatStepKey(s);
     if (this.player.hasVaultCore) {
       if (this.floorIndex === 1) {
         const d2 = this.floor.doors.find((d) => d.id === 'D2');
-        if (d2 && !d2.open) return 'HACK T1 TO UNLOCK EXIT D2 -> EXTRACT';
+        if (d2 && !d2.open) return `GO TO [${k('B')}] & PRESS ${k('B')} TO OPEN EXIT D2`;
       }
       if (this.floorIndex === 2) {
         const d3 = this.floor.doors.find((d) => d.id === 'D3');
-        if (d3 && !d3.open) return 'UNLOCK EXIT D3 (P1 + T1 OR FRAME VEX) -> EXTRACT';
+        if (d3 && !d3.open) return `UNLOCK EXIT D3 (${k('A')} + ${k('C')} OR COMMS ${k('D')}) -> EXTRACT`;
       }
       return 'VAULT CORE SECURED -> REACH EXTRACTION PAD';
     }
     const d1 = this.floor.doors.find((d) => d.id === 'D1');
     if (d1 && !d1.open && this.player.x < d1.x) {
-      return 'HOLD PLATE P1 + REWIND [R] SO CLONE #1 OPENS D1';
+      return `GO TO STEP [${k('A')}] & PRESS ${k('A')} TO OPEN DOOR D1`;
     }
     const l1 = this.floor.lasers.find((l) => l.id === 'L1');
     if (l1 && l1.active) {
-      if (this.floorIndex === 0) return 'HACK TERMINAL T1 TO DROP VAULT LASER L1';
-      if (this.floorIndex === 1) return 'HACK T2 (LASER L1) & T1 (EXIT D2) -> GRAB CORE';
-      return 'HOLD P2 (DROP L2) -> HACK T1 (DROP L1 + D3) -> GRAB CORE';
+      if (this.floorIndex === 0) return `GO TO STEP [${k('B')}] & PRESS ${k('B')} TO DROP LASER L1`;
+      if (this.floorIndex === 1) return `PRESS [${k('C')}] (LASER L1) & [${k('B')}] (EXIT D2) -> GRAB CORE`;
+      return `PRESS [${k('B')}] (DROP L2) -> PRESS [${k('C')}] (DROP L1 + D3)`;
     }
     return 'GRAB GOLDEN VAULT CORE INSIDE VAULT ROOM';
+  }
+
+  // Returns live status for the 4 Control Panel Step Buttons [A] [B] [C] [D]
+  getStepButtonsState() {
+    const defaultMeta = [
+      { key: 'A', sub: 'D1' },
+      { key: 'B', sub: 'L1' },
+      { key: 'C', sub: 'COMMS' },
+      { key: 'D', sub: 'TRAP' },
+    ];
+    if (!this.floor) {
+      return defaultMeta.map((m) => ({ ...m, ready: false, active: false, progress: 0 }));
+    }
+
+    const playing = this.state === STATES.PLAYING;
+    const px = this.player.x;
+    const py = this.player.y;
+    const range = 78;
+
+    return this.floor.stepMeta.map((m) => {
+      let ready = false;
+      let active = false;
+      let progress = 0;
+
+      if (playing) {
+        for (const pl of this.floor.plates) {
+          if (pl.stepKey === m.key) {
+            if (pl.pressed) active = true;
+            if (Math.hypot(px - pl.x, py - pl.y) <= range) ready = true;
+          }
+        }
+        for (const t of this.floor.terminals) {
+          if (t.stepKey === m.key) {
+            if (t.hacked) active = true;
+            progress = t.progress;
+            if (!t.hacked && Math.hypot(px - t.x, py - t.y) <= range) ready = true;
+          }
+        }
+        for (const c of this.floor.comms) {
+          if (c.stepKey === m.key) {
+            if (Math.hypot(px - c.x, py - c.y) <= range) ready = true;
+          }
+        }
+        for (const tw of this.floor.tripwires) {
+          if (tw.armed && tw.stepKey === m.key) {
+            progress = Math.max(progress, tw.disarmProgress);
+            if (Math.hypot(px - tw.x, py - tw.y) <= range) ready = true;
+          }
+        }
+      }
+
+      return { key: m.key, sub: m.sub, ready, active, progress };
+    });
   }
 }
