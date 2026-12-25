@@ -106,11 +106,15 @@ export class GameEngine {
     this.activeDialogue = null;
     this.pendingBetrayalTimer = 0; // countdown ticks until VEX backdoor springs
 
-    // Live player state
+    // Live player state (with realistic acceleration, smooth turning, & articulated stride)
     this.player = {
       x: 0,
       y: 0,
+      vx: 0,
+      vy: 0,
       facing: 0,
+      stride: 0,
+      speedNorm: 0,
       moving: false,
       sprinting: false,
       decoyCooldown: 0,
@@ -384,7 +388,11 @@ export class GameEngine {
 
     this.player.x = this.floor.spawn.x;
     this.player.y = this.floor.spawn.y;
+    this.player.vx = 0;
+    this.player.vy = 0;
     this.player.facing = 0;
+    this.player.stride = 0;
+    this.player.speedNorm = 0;
     this.player.moving = false;
     this.player.sprinting = false;
     this.player.decoyCooldown = 0;
@@ -784,17 +792,54 @@ export class GameEngine {
       my /= mag;
     }
 
-    const moving = mag > 0.05;
-    const sprinting = moving && Boolean(input.sprint);
-    this.player.moving = moving;
+    const wantMove = mag > 0.05;
+    const sprinting = wantMove && Boolean(input.sprint);
     this.player.sprinting = sprinting;
 
-    if (moving) {
-      this.player.facing = Math.atan2(my, mx);
-      const speed = sprinting ? PLAYER_SPRINT_SPEED : PLAYER_WALK_SPEED;
-      const dx = mx * speed * FIXED_DT;
-      const dy = my * speed * FIXED_DT;
+    const targetSpeed = (sprinting ? PLAYER_SPRINT_SPEED : PLAYER_WALK_SPEED) * mag;
+    if (wantMove) {
+      const tx = mx * targetSpeed;
+      const ty = my * targetSpeed;
+      const dot = this.player.vx * mx + this.player.vy * my;
+      const accel = 1750 * (dot < 0 ? 1.65 : 1.0);
+      const dvx = tx - this.player.vx;
+      const dvy = ty - this.player.vy;
+      const dlen = Math.hypot(dvx, dvy);
+      const maxDv = accel * FIXED_DT;
+      if (dlen <= maxDv) {
+        this.player.vx = tx;
+        this.player.vy = ty;
+      } else {
+        this.player.vx += (dvx / dlen) * maxDv;
+        this.player.vy += (dvy / dlen) * maxDv;
+      }
+      this.player.facing = moveAngleToward(this.player.facing, Math.atan2(my, mx), 18 * FIXED_DT);
+    } else {
+      const spd = Math.hypot(this.player.vx, this.player.vy);
+      const drop = 1650 * FIXED_DT;
+      if (spd <= drop) {
+        this.player.vx = 0;
+        this.player.vy = 0;
+      } else {
+        const sc = (spd - drop) / spd;
+        this.player.vx *= sc;
+        this.player.vy *= sc;
+      }
+    }
+
+    const curSpd = Math.hypot(this.player.vx, this.player.vy);
+    this.player.moving = curSpd > 8;
+    this.player.speedNorm = Math.min(1, curSpd / PLAYER_SPRINT_SPEED);
+
+    if (curSpd > 0.5) {
+      const oldX = this.player.x;
+      const oldY = this.player.y;
+      const dx = this.player.vx * FIXED_DT;
+      const dy = this.player.vy * FIXED_DT;
       this._moveWithSlide(this.player, dx, dy, PLAYER_RADIUS);
+      if (Math.abs(this.player.x - oldX) < Math.abs(dx) * 0.2) this.player.vx *= 0.25;
+      if (Math.abs(this.player.y - oldY) < Math.abs(dy) * 0.2) this.player.vy *= 0.25;
+      this.player.stride += curSpd * FIXED_DT * 0.145;
 
       if (sprinting) {
         actionMask |= ACT.SPRINT;
@@ -803,7 +848,7 @@ export class GameEngine {
           this._spawnRipple(this.player.x, this.player.y, SPRINT_NOISE_RADIUS * 0.65, 'rgba(0, 245, 255, 0.35)');
           this._notifyGuardsOfSound(this.player.x, this.player.y, SPRINT_NOISE_RADIUS, false);
         }
-      } else if (this.tick % 24 === 0) {
+      } else if (this.tick % 24 === 0 && curSpd > 65) {
         this.audio.play('footstep', { sprint: false });
       }
     }

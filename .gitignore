@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 saves/
 desktop.ini
+
+__pycache__/
+save_data.json
+
+__pycache__/
+save_data.json

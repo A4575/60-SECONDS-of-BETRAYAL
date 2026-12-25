@@ -7,10 +7,8 @@ A zero-dependency, installable **Mobile + PC Progressive Web App (PWA)** Cyber-N
 ## Quick Start (Zero npm, Zero Build Step)
 
 ### Windows 1-Click Launch
-Double-click **`LAUNCH_APP.bat`**, or run in terminal:
-```bash
-python serve_app.py
-```
+- **Native Python Desktop Game**: Double-click **`PLAY_PYTHON_GAME.bat`** or run `python main.py`
+- **Web + Mobile Wi-Fi PWA**: Double-click **`LAUNCH_APP.bat`** or run `python serve_app.py`
 
 The launcher prints both:
 - **PC URL**: `http://localhost:8080`
@@ -57,10 +55,13 @@ The launcher prints both:
 ## Project Structure
 
 ```text
+main.py                   # Native Python (pygame-ce / SDL2) game entry point
+config.py, storage.py, audio.py, textures.py, levels.py, dialogue.py, engine.py, renderer.py
+PLAY_PYTHON_GAME.bat      # 1-click Native Python desktop launcher
 serve_app.py              # Zero-dependency secure PWA & Wi-Fi HTTP server
-LAUNCH_APP.bat            # 1-click Windows launcher
+LAUNCH_APP.bat            # 1-click Windows PWA launcher
 README.md                 # Documentation
-app/
+app/                      # Complete Mobile + PC Installable Web PWA
   index.html              # Responsive PWA viewport & touch deck markup
   styles.css              # Portrait Cyber-Deck & Landscape corner-overlay styles
   manifest.webmanifest    # Standalone PWA manifest

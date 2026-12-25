@@ -1,5 +1,5 @@
 // Service Worker for 100% Offline Play — 60 SECONDS TO BETRAYAL
-const CACHE_NAME = '60s-betrayal-pwa-v1';
+const CACHE_NAME = '60s-betrayal-pwa-v2';
 
 const APP_ASSETS = [
   './',

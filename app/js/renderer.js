@@ -114,9 +114,8 @@ export class GameRenderer {
     const ctx = this.ctx;
     this.buttons = [];
 
-    // Deep obsidian backdrop
-    ctx.fillStyle = COLORS.BG_DEEP;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    // Luminous Cyber-Indigo glow backdrop (1 blit/frame)
+    ctx.drawImage(this.tex.backdropGlow, 0, 0);
 
     if (engine.state === STATES.TITLE) {
       this._renderTitleScreen(engine);
@@ -189,20 +188,8 @@ export class GameRenderer {
 
     ctx.translate(GRID_X, GRID_Y);
 
-    // 1. Floor tiles & 2.5D Titanium Walls
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
-        const px = c * TILE_SIZE;
-        const py = r * TILE_SIZE;
-        if (floor.walls[r][c] === 1) {
-          const southIsFloor = r + 1 < GRID_ROWS && floor.walls[r + 1][c] === 0;
-          ctx.drawImage(southIsFloor ? this.tex.wallSouth : this.tex.wallPlain, px, py);
-        } else {
-          const variant = (c * 7 + r * 13 + floor.id * 3) & 3;
-          ctx.drawImage(this.tex.floors[variant], px, py);
-        }
-      }
-    }
+    // 1. Pre-baked luminous floor tiles, ambient zone spotlights, stencils & 2.5D walls (1 blit/frame!)
+    ctx.drawImage(this.tex.getBakedFloor(floor), 0, 0);
 
     // 2. Diegetic Floor Circuit Wires (crimson locked -> #34D399 emerald active with flowing pulse)
     this._renderCircuitWires(engine);
@@ -242,6 +229,11 @@ export class GameRenderer {
 
     // 10. Collectibles: Vault Core & Bonus Shards
     this._renderCollectibles(engine);
+
+    // 10b. Live Step-by-Step Objective Waypoint Beacon (instantly easy to understand!)
+    if (engine.state === STATES.PLAYING) {
+      this._renderObjectiveGuide(engine);
+    }
 
     // 11. Ghost Clones (#1..#4) with dotted future-path preview, scanlines, sync arc, & Colorblind symbols
     this._renderGhostClones(engine);
@@ -377,10 +369,10 @@ export class GameRenderer {
       ctx.lineWidth = 1;
       ctx.strokeRect(-11, -11, 22, 22);
 
-      ctx.fillStyle = active ? '#ECFDF5' : '#FDA4AF';
-      ctx.font = `800 11px ${FONT_MONO}`;
+      ctx.fillStyle = active ? '#ECFDF5' : '#FFC8D4';
+      ctx.font = `800 10px ${FONT_MONO}`;
       ctx.textAlign = 'center';
-      ctx.fillText(p.label, 0, 4);
+      ctx.fillText(`${p.label}->${p.controls[0]}`, 0, 4);
       ctx.restore();
     }
   }
@@ -460,10 +452,10 @@ export class GameRenderer {
         ctx.stroke();
       }
 
-      ctx.font = `800 10px ${FONT_MONO}`;
+      ctx.font = `800 9.5px ${FONT_MONO}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = t.hacked ? '#6EE7B7' : '#BAE6FD';
-      ctx.fillText(t.hacked ? `${t.label} OK` : t.label, 0, 12);
+      ctx.fillText(t.hacked ? `${t.label} OK` : `${t.label}->${t.controls[0]}`, 0, 12);
       ctx.restore();
     }
   }
@@ -854,6 +846,19 @@ export class GameRenderer {
 
     ctx.rotate(p.facing);
 
+    // Realistic animated tactical boots & shoulder sway
+    const sn = p.speedNorm || 0;
+    const stride = p.stride || 0;
+    const legReach = Math.sin(stride) * (p.sprinting ? 7.2 : 5.2) * sn;
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.arc(legReach, -5.5, 3, 0, Math.PI * 2);
+    ctx.arc(-legReach, 5.5, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle torso sway
+    ctx.save();
+    ctx.rotate(Math.sin(stride) * 0.14 * sn);
     // Shoulders silhouette
     ctx.fillStyle = '#0B1626';
     ctx.strokeStyle = COLORS.PLAYER;
@@ -862,6 +867,7 @@ export class GameRenderer {
     ctx.ellipse(-2, 0, 11, 13.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
 
     // Operative helmet core
     ctx.fillStyle = '#0F2940';
@@ -1287,8 +1293,13 @@ export class GameRenderer {
         ctx.drawImage(this.tex.floors[(c + r) & 3], c * TILE_SIZE, r * TILE_SIZE);
       }
     }
-    ctx.fillStyle = 'rgba(7, 10, 18, 0.72)';
+    ctx.fillStyle = 'rgba(11, 20, 41, 0.56)';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.72;
+    ctx.drawImage(this.tex.backdropGlow, 0, 0);
+    ctx.restore();
 
     // Decorative glowing circuit horizon lines
     ctx.strokeStyle = 'rgba(0, 245, 255, 0.14)';
@@ -1374,14 +1385,131 @@ export class GameRenderer {
       600
     );
 
-    // Controls quick reference footer
-    ctx.font = `600 11px ${FONT_MONO}`;
-    ctx.fillStyle = '#64748B';
+    ctx.font = `700 11.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#7DD3FC';
     ctx.fillText(
-      'PC: WASD/ARROWS MOVE • SHIFT SPRINT • E/SPACE USE/HACK/DISARM • Q DECOY • R REWIND • P PAUSE   |   MOBILE: AUTO TOUCH DECK',
+      'HOW TO PLAY:  1. STAND ON PLATE P1   ->   2. PRESS [R] SO CLONE HOLDS IT   ->   3. HACK TERMINAL   ->   4. GRAB GOLD CORE & EXTRACT!',
       CANVAS_W / 2,
-      632
+      628
     );
+    ctx.font = `600 10.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillText(
+      'PC: WASD MOVE • SHIFT SPRINT • E/SPACE HACK/COMMS • Q DECOY • R REWIND • P PAUSE   |   MOBILE: AUTO TOUCH DECK',
+      CANVAS_W / 2,
+      650
+    );
+    ctx.restore();
+  }
+
+  _renderObjectiveGuide(engine) {
+    const floor = engine.floor;
+    const p = engine.player;
+    const ctx = this.ctx;
+    let target = null;
+    let label = '';
+    let col = '#00F5FF';
+
+    const d1 = floor.doors.find((d) => d.id === 'D1');
+    const p1 = floor.plates.find((pl) => pl.id === 'P1');
+    const l1 = floor.lasers.find((l) => l.id === 'L1');
+    const t1 = floor.terminals.find((t) => t.id === 'T1');
+    const vc = floor.vaultCore;
+    const ex = floor.extraction;
+
+    if (p.hasVaultCore) {
+      const d2 = floor.doors.find((d) => d.id === 'D2');
+      if (engine.floorIndex === 1 && d2 && !d2.open && t1 && !t1.hacked) {
+        target = { x: t1.x, y: t1.y };
+        label = 'NEXT: HACK T1 (EXIT D2)';
+        col = '#38BDF8';
+      } else {
+        target = { x: ex.x, y: ex.y };
+        label = 'EXTRACT HERE!';
+        col = '#10B981';
+      }
+    } else if (d1 && !d1.open && p.x < d1.x && p1) {
+      target = { x: p1.x, y: p1.y };
+      if (p1.pressed && p1.pressedBy === 'PLAYER') {
+        label = 'PRESS [R] REWIND NOW!';
+        col = '#A855F7';
+      } else {
+        label = 'STEP 1: STAND ON P1';
+        col = '#00F5FF';
+      }
+    } else if (d1 && d1.open && p.x < d1.x) {
+      target = { x: d1.x + 28, y: d1.y };
+      label = 'GO THROUGH OPEN D1!';
+      col = '#10B981';
+    } else if (l1 && l1.active) {
+      if (engine.floorIndex === 2) {
+        const p2 = floor.plates.find((pl) => pl.id === 'P2');
+        const l2 = floor.lasers.find((l) => l.id === 'L2');
+        if (l2 && l2.active && p2) {
+          target = { x: p2.x, y: p2.y };
+          label = p2.pressed ? 'PRESS [R] ON P2!' : 'HOLD P2 (DROPS L2)';
+          col = p2.pressed ? '#A855F7' : '#00F5FF';
+        } else if (t1 && !t1.hacked) {
+          target = { x: t1.x, y: t1.y };
+          label = 'HACK T1 (DROPS L1)';
+          col = '#38BDF8';
+        }
+      } else {
+        const tLaser = floor.terminals.find((t) => t.controls.includes('L1') && !t.hacked);
+        if (tLaser) {
+          target = { x: tLaser.x, y: tLaser.y };
+          label = `HACK ${tLaser.label} (DROPS L1)`;
+          col = '#38BDF8';
+        }
+      }
+    } else if (!vc.collected) {
+      target = { x: vc.x, y: vc.y };
+      label = 'GRAB VAULT CORE!';
+      col = '#FFD166';
+    }
+
+    if (!target) return;
+
+    const pulse = (engine.uiTick % 48) / 48;
+    const rad = 18 + pulse * 18;
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 1 - pulse * 0.7;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, rad, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Floating crisp guide badge above target
+    const bob = Math.sin(engine.uiTick * 0.14) * 3;
+    ctx.globalAlpha = 1;
+    ctx.font = `800 10px ${FONT_MONO}`;
+    ctx.textAlign = 'center';
+    const w = ctx.measureText(label).width + 14;
+    const bx = target.x - w / 2;
+    const by = target.y - 42 + bob;
+    ctx.fillStyle = 'rgba(8, 15, 30, 0.92)';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.4;
+    roundRectPath(ctx, bx, by, w, 18, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.fillText(label, target.x, by + 13);
+
+    // Directional chevron orbiting player toward active objective
+    if (Math.hypot(target.x - p.x, target.y - p.y) > 76) {
+      const ang = Math.atan2(target.y - p.y, target.x - p.x);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(28, 0);
+      ctx.lineTo(21, -5);
+      ctx.lineTo(21, 5);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 

@@ -36,7 +36,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 25%, #0F172A 0%, #070A12 72%);
+  background: radial-gradient(circle at 50% 28%, #16284F 0%, #0B1429 68%, #070C1A 100%);
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
@@ -63,8 +63,8 @@ body {
   max-width: min(100vw, calc(100dvh * 16 / 9));
   max-height: min(100dvh, calc(100vw * 9 / 16));
   aspect-ratio: 16 / 9;
-  background: #070A12;
-  box-shadow: 0 0 42px rgba(0, 245, 255, 0.12), 0 0 0 1px rgba(56, 189, 248, 0.24);
+  background: #0B1429;
+  box-shadow: 0 0 54px rgba(0, 245, 255, 0.22), 0 0 0 1.5px rgba(64, 224, 255, 0.36);
   cursor: default;
   touch-action: none;
 }
